@@ -53,15 +53,34 @@
 
   function loadAllSeasons() {
     var pending = state.seasons.filter(function (s) { return !state.loaded[s.key]; });
-    var done = state.seasons.length - pending.length;
-    var chain = Promise.resolve();
-    pending.forEach(function (s) {
-      chain = chain.then(function () {
-        note('正在加载 ' + s.label + ' …（' + (done + 1) + '/' + state.seasons.length + '）');
-        return loadSeason(s.key).then(function () { done++; });
-      });
+    var total = state.seasons.length;
+    var done = total - pending.length;
+    if (!pending.length) return Promise.resolve();
+
+    var queue = pending.slice();
+    var active = 0;
+    note('正在加载全部赛季 …（' + done + '/' + total + '）');
+
+    return new Promise(function (resolve, reject) {
+      var CONCURRENCY = 6;
+
+      function pump() {
+        if (!queue.length && active === 0) { resolve(); return; }
+        while (active < CONCURRENCY && queue.length) {
+          (function (season) {
+            active++;
+            loadSeason(season.key).then(function () {
+              active--;
+              done++;
+              note('正在加载全部赛季 …（' + done + '/' + total + '）');
+              pump();
+            }).catch(reject);
+          })(queue.shift());
+        }
+      }
+
+      pump();
     });
-    return chain;
   }
 
   function ensureLoaded() {
@@ -80,12 +99,12 @@
 
     fillSeasonFilter();
 
-    // default to the most recent season so first paint stays fast
-    state.season = state.seasons.length ? state.seasons[0].key : 'all';
-    $('f-season').value = state.season;
-    fillContestFilter(state.season);
+    // 默认「全部赛季」：赛事下拉随之列出所有场次
+    state.season = 'all';
+    $('f-season').value = 'all';
+    fillContestFilter('all');
 
-    note('正在加载最新赛季 …');
+    note('正在加载全部赛季 …');
     ensureLoaded().then(function () {
       applyRows();
       renderSchools();
@@ -99,7 +118,7 @@
 
   function fillSeasonFilter() {
     var sel = $('f-season');
-    sel.innerHTML = '<option value="all">全部赛季（较慢）</option>' +
+    sel.innerHTML = '<option value="all">全部赛季</option>' +
       state.seasons.map(function (s) {
         return '<option value="' + esc(s.key) + '">' + esc(s.label) +
           '（' + s.contests + ' 场 · ' + s.rows + ' 队）</option>';
