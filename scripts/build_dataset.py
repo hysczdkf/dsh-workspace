@@ -15,6 +15,7 @@ import os
 import re
 import sys
 from collections import defaultdict
+from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -46,29 +47,36 @@ def name_of_person(person):
     return text_of(person).strip()
 
 
-def season_key(group, season):
-    slug = re.sub(r"[^a-z0-9]+", "-", season.lower()).strip("-")
-    return "%s-%s" % (group, slug)
-
-
-def season_label(group, season):
-    return ("ICPC " + season) if group == "icpc" else ("CCPC " + season)
-
-
 ORDINAL = re.compile(r"^(\d+)(st|nd|rd|th)$")
 
 
-def canonical_season(group, season):
-    """上游从 2025 年起把老赛季目录从年份改成了届次（2009 -> 34th）。
+def ts_seconds(value):
+    """上游 start_time 混用秒与毫秒（46th 用秒，49th/50th 用毫秒）。"""
+    if not value:
+        return 0.0
+    value = float(value)
+    return value / 1000.0 if value > 1e11 else value
 
-    前端赛季 key 要保持稳定，所以 ICPC 45 届及以前仍按起始年份命名：
-    34th -> 2009（34 + 1975 = 2009），46th 起沿用届次。
+
+def season_year(group, season, parsed):
+    """赛季按起始年份命名。
+
+    一个赛季通常跨两个自然年（区域赛在秋季，总决赛在次年春季），所以取该赛季
+    最早一场比赛的年份作为赛季名。ICPC 和 CCPC 同一年的赛事会归入同一个赛季。
     """
-    if group == "icpc":
-        m = ORDINAL.match(season)
-        if m and int(m.group(1)) <= 45:
-            return str(1975 + int(m.group(1)))
-    return season
+    years = [datetime.fromtimestamp(ts_seconds(e["date"]), timezone.utc).year
+             for e in parsed if e["date"]]
+    if years:
+        return min(years)
+    # 兜底：目录名本身就是年份，或是届次（ICPC 34th = 2009，CCPC 7th = 2021）
+    m = re.match(r"^(\d{4})$", season)
+    if m:
+        return int(season)
+    m = ORDINAL.match(season)
+    if m:
+        n = int(m.group(1))
+        return 1975 + n if group == "icpc" else 2014 + n
+    return 0
 
 
 def main():
@@ -90,7 +98,51 @@ def main():
     school_index = {}               # name -> idx
     school_list = []
     career_hist = defaultdict(list)  # (school, team) -> [[cidx, rank, solved, penalty]]
-    season_rows = defaultdict(list)  # season_key -> rows
+    season_rows = defaultdict(list)  # season_key (年份) -> rows
+
+    def emit_contest(group, season, entry, year):
+        """把一场比赛写进 contests / rows / season_rows / career_hist。"""
+        cidx = len(contests)
+        contests.append({
+            "id": "%s/%s/%s" % (group, season, entry["dir"]),
+            "group": group,
+            "season": str(year),
+            "key": str(year),
+            "name": entry["name"],
+            "date": entry["date"],
+            "problems": entry["problems"],
+            "teams": len(entry["scored"]),
+            "women": entry["women"],
+        })
+
+        rank = 0
+        prev = None
+        for pos, item in enumerate(entry["scored"], 1):
+            key = (-item["solved"], item["penalty"])
+            if key != prev:
+                rank = pos
+                prev = key
+            team = item["team"]
+            members = [name_of_person(m) for m in (team.get("members") or [])]
+            members = [m for m in members if m]
+            school = text_of(team.get("organization"))
+            if not school:
+                school = entry["org_map"].get(str(team.get("organization_id")), "")
+            tname = text_of(team.get("name")).strip()
+            if not school or not tname:
+                continue  # 上游缺学校/队名的记录会污染统计，直接丢弃
+
+            si = school_index.get(school)
+            if si is None:
+                si = len(school_list)
+                school_index[school] = si
+                school_list.append([school, 0, set(), None])
+
+            rec = [cidx, rank, item["solved"], item["penalty"],
+                   si, tname, "、".join(members), 1 if item["official"] else 0]
+            rows.append(rec)
+            season_rows[str(year)].append(rec)
+            career_hist[(school, tname)].append([cidx, rank, item["solved"], item["penalty"]])
 
     for group in ("icpc", "ccpc"):
         gdir = os.path.join(raw_root, group)
@@ -100,6 +152,7 @@ def main():
             sdir = os.path.join(gdir, season)
             if not os.path.isdir(sdir):
                 continue
+            parsed = []          # 先收集，算完赛季年份再统一写入
             for contest in sorted(os.listdir(sdir)):
                 cdir = os.path.join(sdir, contest)
                 need = [os.path.join(cdir, f) for f in ("config.json", "team.json", "run.json")]
@@ -169,48 +222,21 @@ def main():
                     })
 
                 scored.sort(key=lambda x: (-x["solved"], x["penalty"]))
-                cidx = len(contests)
-                skey = canonical_season(group, season)
-                contests.append({
-                    "id": "%s/%s/%s" % (group, season, contest),
-                    "group": group,
-                    "season": season_label(group, skey),
-                    "key": season_key(group, skey),
+                parsed.append({
+                    "dir": contest,
+                    "org_map": org_map,
+                    "scored": scored,
                     "name": text_of(config.get("contest_name")) or contest,
                     "date": config.get("start_time") or 0,
                     "problems": len(problems),
-                    "teams": len(scored),
                     "women": "girl" in contest.lower(),
                 })
 
-                rank = 0
-                prev = None
-                for pos, item in enumerate(scored, 1):
-                    key = (-item["solved"], item["penalty"])
-                    if key != prev:
-                        rank = pos
-                        prev = key
-                    team = item["team"]
-                    members = [name_of_person(m) for m in (team.get("members") or [])]
-                    members = [m for m in members if m]
-                    school = text_of(team.get("organization"))
-                    if not school:
-                        school = org_map.get(str(team.get("organization_id")), "")
-                    tname = text_of(team.get("name")).strip()
-                    if not school or not tname:
-                        continue  # 上游缺学校/队名的记录会污染统计，直接丢弃
-
-                    si = school_index.get(school)
-                    if si is None:
-                        si = len(school_list)
-                        school_index[school] = si
-                        school_list.append([school, 0, set(), None])
-
-                    rec = [cidx, rank, item["solved"], item["penalty"],
-                           si, tname, "、".join(members), 1 if item["official"] else 0]
-                    rows.append(rec)
-                    season_rows[contests[cidx]["key"]].append(rec)
-                    career_hist[(school, tname)].append([cidx, rank, item["solved"], item["penalty"]])
+            if not parsed:
+                continue
+            year = season_year(group, season, parsed)
+            for entry in parsed:
+                emit_contest(group, season, entry, year)
 
     # --- school aggregation (rows already reference schools by index) ---
     for rec in rows:
@@ -250,7 +276,7 @@ def main():
             "rows": len(recs),
             "contests": len({r[0] for r in recs}),
         })
-    seasons_out.sort(key=lambda s: (-max([c["date"] for c in contests if c["key"] == s["key"]] or [0])))
+    seasons_out.sort(key=lambda s: -max([ts_seconds(c["date"]) for c in contests if c["key"] == s["key"]] or [0]))
 
     index = {
         "contests": contests,
@@ -290,6 +316,10 @@ def main():
             return 2
 
     os.makedirs(args.out, exist_ok=True)
+    # 赛季重命名后旧的 rows-<旧赛季>.json 会残留，先清掉不再生成的那些
+    for name in os.listdir(args.out):
+        if name.startswith("rows-") and name.endswith(".json") and name[5:-5] not in season_rows:
+            os.remove(os.path.join(args.out, name))
     with open(os.path.join(args.out, "index.json"), "w", encoding="utf-8") as f:
         json.dump(index, f, ensure_ascii=False, separators=(",", ":"))
     for key, recs in season_rows.items():

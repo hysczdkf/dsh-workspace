@@ -106,14 +106,32 @@
       }).join('');
   }
 
+  function contestTs(c) {
+    var d = c.date || 0;
+    return d > 1e11 ? Math.floor(d / 1000) : d;   // 上游混用秒/毫秒
+  }
+
+  function contestLabel(c) {
+    // 赛事名里多数已带 ICPC/CCPC，缺的补上；赛季只写年份，需要靠这里区分
+    var prefix = /ICPC|CCPC/i.test(c.name) ? '' : (c.group === 'ccpc' ? 'CCPC ' : 'ICPC ');
+    return (c.women ? '【女生赛】' : '') + prefix + c.name + '（' + c.teams + '队）';
+  }
+
   function fillContestFilter(seasonKey) {
     var sel = $('f-contest');
     var list = state.contests.map(function (c, i) { return { c: c, i: i }; })
       .filter(function (o) { return seasonKey === 'all' || o.c.key === seasonKey; });
-    sel.innerHTML = '<option value="all">全部赛事</option>' + list.map(function (o) {
-      return '<option value="' + o.i + '">' + (o.c.women ? '【女生赛】' : '') +
-        esc(o.c.name) + '（' + o.c.teams + '队）</option>';
-    }).join('');
+    var byGroup = { icpc: [], ccpc: [] };
+    list.forEach(function (o) { (byGroup[o.c.group] || (byGroup[o.c.group] = [])).push(o); });
+    var html = '<option value="all">全部赛事</option>';
+    ['icpc', 'ccpc'].forEach(function (g) {
+      if (!byGroup[g].length) return;
+      html += '<optgroup label="' + (g === 'icpc' ? 'ICPC' : 'CCPC') + '">' +
+        byGroup[g].map(function (o) {
+          return '<option value="' + o.i + '">' + esc(contestLabel(o.c)) + '</option>';
+        }).join('') + '</optgroup>';
+    });
+    sel.innerHTML = html;
   }
 
   function schoolName(row) { return state.schools[row[4]][0]; }
@@ -168,7 +186,10 @@
     } else if (sort === 'school') {
       idx.sort(function (a, b) { return schoolName(state.rows[a]).localeCompare(schoolName(state.rows[b]), 'zh-CN'); });
     } else if (sort === 'time') {
-      idx.sort(function (a, b) { return state.rows[b][0] - state.rows[a][0] || state.rows[a][1] - state.rows[b][1]; });
+      idx.sort(function (a, b) {
+        return contestTs(state.contests[state.rows[b][0]]) - contestTs(state.contests[state.rows[a][0]]) ||
+          state.rows[a][1] - state.rows[b][1];
+      });
     }
 
     state.filtered = idx;
@@ -327,8 +348,7 @@
       var entries = [], totalSolved = 0, best = null, first = null, last = null;
       teams.forEach(function (c) {
         c[5].forEach(function (h) {
-          var date = state.contests[h[0]].date || 0;
-          if (date > 1e11) date = Math.floor(date / 1000);   // 上游混用秒/毫秒
+          var date = contestTs(state.contests[h[0]]);
           entries.push({ team: c[1], cidx: h[0], date: date, rank: h[1], solved: h[2], penalty: h[3] });
           totalSolved += h[2];
           if (best === null || h[1] < best) best = h[1];
