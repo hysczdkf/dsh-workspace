@@ -15,7 +15,7 @@
     page: 1,
     sPage: 1, sQ: '',
     cPage: 1, cQ: '', cSort: 'appear',
-    womenOnly: false,
+    wPage: 1, wContest: 'all', wSort: 'rank',
     pQ: '',
     shards: Object.create(null),
     filtered: []
@@ -90,6 +90,15 @@
 
   // ---------- views ----------
 
+  function latestContest() {
+    var best = -1, bestTs = -1;
+    for (var i = 0; i < state.contests.length; i++) {
+      var ts = contestTs(state.contests[i]);
+      if (ts > bestTs) { bestTs = ts; best = i; }
+    }
+    return best;
+  }
+
   function boot() {
     var counts = state.counts || { contests: state.contests.length, rows: 0, schools: state.schools.length, teams: 0 };
     $('st-contests').textContent = counts.contests.toLocaleString();
@@ -99,12 +108,15 @@
 
     fillSeasonFilter();
 
-    // 默认「全部赛季」：赛事下拉随之列出所有场次
-    state.season = 'all';
-    $('f-season').value = 'all';
-    fillContestFilter('all');
+    // 首屏只显示最近一场：赛季定位到它所在的年份，赛事定位到它本身
+    var latest = latestContest();
+    state.season = latest >= 0 ? state.contests[latest].key : 'all';
+    state.contest = latest >= 0 ? String(latest) : 'all';
+    $('f-season').value = state.season;
+    fillContestFilter(state.season);
+    $('f-contest').value = state.contest;
 
-    note('正在加载全部赛季 …');
+    note('正在加载最近一场 …');
     ensureLoaded().then(function () {
       applyRows();
       renderSchools();
@@ -171,12 +183,6 @@
     return ensureLoaded().then(applyRows);
   }
 
-  function seasonHasWomen(key) {
-    return state.contests.some(function (c) {
-      return c.women && (key === 'all' || c.key === key);
-    });
-  }
-
   function applyRows() {
     var q = state.q.trim().toLowerCase();
     var terms = q ? q.split(/\s+/) : [];
@@ -185,8 +191,9 @@
 
     for (var i = 0; i < state.rows.length; i++) {
       var row = state.rows[i];
+      // 女生赛页会额外载入其他赛季的行，这里必须按当前赛季过滤
+      if (state.season !== 'all' && state.contests[row[0]].key !== state.season) continue;
       if (contest !== 'all' && String(row[0]) !== contest) continue;
-      if (state.womenOnly && !state.contests[row[0]].women) continue;
       if (terms.length) {
         var hay = rowHaystack(row), ok = true;
         for (var t = 0; t < terms.length; t++) {
@@ -199,7 +206,11 @@
 
     var sort = state.sort;
     if (sort === 'rank') {
-      idx.sort(function (a, b) { return state.rows[a][0] - state.rows[b][0] || state.rows[a][1] - state.rows[b][1]; });
+      // 跨赛事时按比赛时间倒序，同一场内按名次
+      idx.sort(function (a, b) {
+        return contestTs(state.contests[state.rows[b][0]]) - contestTs(state.contests[state.rows[a][0]]) ||
+          state.rows[a][1] - state.rows[b][1];
+      });
     } else if (sort === 'solved') {
       idx.sort(function (a, b) { return state.rows[b][2] - state.rows[a][2] || state.rows[a][1] - state.rows[b][1]; });
     } else if (sort === 'school') {
@@ -245,7 +256,8 @@
 
     var label = state.season === 'all' ? '全部赛季' :
       (state.seasons.find(function (s) { return s.key === state.season; }) || {}).label || '';
-    note('已载入 ' + label + ' · 共 ' + total.toLocaleString() + ' 条记录');
+    var cname = state.contest === 'all' ? '' : ((state.contests[+state.contest] || {}).name || '');
+    note('已载入 ' + label + (cname ? ' · ' + cname : '') + ' · 共 ' + total.toLocaleString() + ' 条记录');
     renderPager($('pager'), state.page, pages, function (p) { state.page = p; renderRows(); });
   }
 
@@ -495,6 +507,78 @@
       ' · 累计过题 ' + r.solved, PEOPLE_HEAD, body);
   }
 
+  // ---------- 女生赛 ----------
+
+  function womenContests() {
+    return state.contests.filter(function (c) { return c.women; });
+  }
+
+  function fillWomenFilter() {
+    var sel = $('w-contest');
+    var list = state.contests.map(function (c, i) { return { c: c, i: i }; })
+      .filter(function (o) { return o.c.women; });
+    sel.innerHTML = '<option value="all">全部女生赛</option>' + list.map(function (o) {
+      return '<option value="' + o.i + '">' + esc(o.c.season + ' ' + o.c.name) +
+        '（' + o.c.teams + '队）</option>';
+    }).join('');
+    sel.value = state.wContest;
+  }
+
+  function ensureWomenLoaded() {
+    var need = {};
+    womenContests().forEach(function (c) { if (!state.loaded[c.key]) need[c.key] = 1; });
+    var keys = Object.keys(need);
+    if (!keys.length) { fillWomenFilter(); return Promise.resolve(); }
+    $('women-meta').textContent = '正在加载女生赛数据（' + keys.length + ' 个赛季）…';
+    return Promise.all(keys.map(function (k) { return loadSeason(k); })).then(fillWomenFilter);
+  }
+
+  function renderWomen() {
+    var idx = [];
+    for (var i = 0; i < state.rows.length; i++) {
+      var row = state.rows[i];
+      var c = state.contests[row[0]];
+      if (!c || !c.women) continue;
+      if (state.wContest !== 'all' && String(row[0]) !== state.wContest) continue;
+      idx.push(i);
+    }
+
+    if (state.wSort === 'solved') {
+      idx.sort(function (a, b) { return state.rows[b][2] - state.rows[a][2] || state.rows[a][1] - state.rows[b][1]; });
+    } else if (state.wSort === 'school') {
+      idx.sort(function (a, b) { return schoolName(state.rows[a]).localeCompare(schoolName(state.rows[b]), 'zh-CN'); });
+    } else {
+      idx.sort(function (a, b) {
+        return contestTs(state.contests[state.rows[b][0]]) - contestTs(state.contests[state.rows[a][0]]) ||
+          state.rows[a][1] - state.rows[b][1];
+      });
+    }
+
+    var total = idx.length;
+    var pages = Math.max(1, Math.ceil(total / PAGE));
+    if (state.wPage > pages) state.wPage = pages;
+    var slice = idx.slice((state.wPage - 1) * PAGE, state.wPage * PAGE);
+
+    $('tbl-women').tBodies[0].innerHTML = slice.map(function (i) {
+      var r = state.rows[i], c = state.contests[r[0]];
+      var cls = r[1] === 1 ? 'rank-1' : r[1] === 2 ? 'rank-2' : r[1] === 3 ? 'rank-3' : '';
+      return '<tr data-w="' + i + '">' +
+        '<td data-label="名次" class="num ' + cls + '">' + r[1] + '</td>' +
+        '<td data-label="赛季">' + esc(c.season) + '</td>' +
+        '<td data-label="赛事">' + esc(c.name) + '</td>' +
+        '<td data-label="学校" class="school">' + esc(schoolName(r)) + '</td>' +
+        '<td data-label="队名">' + esc(r[5]) + (r[7] ? '' : '<span class="tag">非正式</span>') + '</td>' +
+        '<td data-label="队员" class="members">' + esc(r[6]) + '</td>' +
+        '<td data-label="过题" class="num">' + r[2] + '</td>' +
+        '<td data-label="罚时" class="num">' + r[3] + '</td>' +
+        '</tr>';
+    }).join('') || '<tr><td colspan="8" style="text-align:center;color:#8b93a3">没有匹配的记录</td></tr>';
+
+    $('women-meta').textContent = '共 ' + womenContests().length + ' 场女生赛 · 当前 ' +
+      total.toLocaleString() + ' 条记录';
+    renderPager($('w-pager'), state.wPage, pages, function (p) { state.wPage = p; renderWomen(); });
+  }
+
   function bind() {
     document.querySelectorAll('.tab').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -504,6 +588,7 @@
         $('panel-' + btn.dataset.tab).classList.add('active');
         if (btn.dataset.tab === 'careers') ensureCareers().catch(showError);
         if (btn.dataset.tab === 'schools') renderSchools();
+        if (btn.dataset.tab === 'women') ensureWomenLoaded().then(renderWomen).catch(showError);
       });
     });
 
@@ -523,19 +608,14 @@
     });
     $('f-sort').addEventListener('change', function (e) { state.sort = e.target.value; applyRows(); });
 
-    $('f-women').addEventListener('change', function (e) {
-      state.womenOnly = e.target.checked;
-      if (state.womenOnly && !seasonHasWomen(state.season)) {
-        // 当前赛季没有女生赛，自动切到最近一个有女生赛的赛季
-        var target = state.seasons.filter(function (s) {
-          return state.contests.some(function (c) { return c.women && c.key === s.key; });
-        })[0];
-        if (target) {
-          switchSeason(target.key).catch(showError);
-          return;
-        }
-      }
-      applyRows();
+    $('w-contest').addEventListener('change', function (e) {
+      state.wContest = e.target.value;
+      state.wPage = 1;
+      renderWomen();
+    });
+    $('w-sort').addEventListener('change', function (e) {
+      state.wSort = e.target.value;
+      renderWomen();
     });
 
     var pt;

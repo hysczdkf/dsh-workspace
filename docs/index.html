@@ -23,6 +23,7 @@
 
 <nav class="tabs wrap">
   <button class="tab active" data-tab="rows">队伍战绩</button>
+  <button class="tab" data-tab="women">女生赛</button>
   <button class="tab" data-tab="schools">学校总览</button>
   <button class="tab" data-tab="careers">队伍生涯</button>
   <button class="tab" data-tab="people">选手检索</button>
@@ -40,7 +41,6 @@
         <option value="school">学校</option>
         <option value="time">时间（新→旧）</option>
       </select></label>
-      <label class="chk"><input type="checkbox" id="f-women"> 只看女生赛</label>
     </div>
     <div class="meta" id="rows-meta"></div>
     <div class="table-wrap">
@@ -53,6 +53,28 @@
       </table>
     </div>
     <div class="pager" id="pager"></div>
+  </section>
+
+  <section id="panel-women" class="panel">
+    <div class="filters">
+      <label>赛事<select id="w-contest"></select></label>
+      <label>排序<select id="w-sort">
+        <option value="rank">名次</option>
+        <option value="solved">过题数</option>
+        <option value="school">学校</option>
+      </select></label>
+    </div>
+    <div class="meta" id="women-meta"></div>
+    <div class="table-wrap">
+      <table id="tbl-women">
+        <thead><tr>
+          <th class="num">名次</th><th>赛季</th><th>赛事</th><th>学校</th><th>队名</th>
+          <th>队员</th><th class="num">过题</th><th class="num">罚时</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="pager" id="w-pager"></div>
   </section>
 
   <section id="panel-schools" class="panel">
