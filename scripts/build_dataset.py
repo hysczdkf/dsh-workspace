@@ -47,6 +47,23 @@ def name_of_person(person):
     return text_of(person).strip()
 
 
+SEAT_PREFIX = re.compile(r"^(?:.*?)\(([A-Z]\d{2})\)(.+)$")
+
+
+def clean_school(name):
+    """上游部分老赛站把「队名(座位号)」写进了 organization 字段。
+
+    例如 BOMB(E23)首都师范大学、SKD-31347(C09)山东科技大学，
+    只保留座位号后面的学校名；正常带括号的校名（如 ... (Wuhan)）不受影响。
+    """
+    m = SEAT_PREFIX.match(name or "")
+    if m:
+        tail = m.group(2).strip()
+        if tail:
+            return tail
+    return name
+
+
 ORDINAL = re.compile(r"^(\d+)(st|nd|rd|th)$")
 
 
@@ -128,6 +145,7 @@ def main():
             school = text_of(team.get("organization"))
             if not school:
                 school = entry["org_map"].get(str(team.get("organization_id")), "")
+            school = clean_school(school)
             tname = text_of(team.get("name")).strip()
             if not school or not tname:
                 continue  # 上游缺学校/队名的记录会污染统计，直接丢弃

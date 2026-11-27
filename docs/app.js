@@ -79,11 +79,11 @@
     $('st-teams').textContent = counts.teams.toLocaleString();
 
     fillSeasonFilter();
-    fillContestFilter('all');
 
     // default to the most recent season so first paint stays fast
     state.season = state.seasons.length ? state.seasons[0].key : 'all';
     $('f-season').value = state.season;
+    fillContestFilter(state.season);
 
     note('正在加载最新赛季 …');
     ensureLoaded().then(function () {
