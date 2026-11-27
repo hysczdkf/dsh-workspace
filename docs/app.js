@@ -165,24 +165,137 @@
     return d > 1e11 ? Math.floor(d / 1000) : d;   // 上游混用秒/毫秒
   }
 
-  function contestLabel(c) {
-    // 赛事名里多数已带 ICPC/CCPC，缺的补上；赛季只写年份，需要靠这里区分
-    var prefix = /ICPC|CCPC/i.test(c.name) ? '' : (c.group === 'ccpc' ? 'CCPC ' : 'ICPC ');
-    return (c.women ? '【女生赛】' : '') + prefix + c.name + '（' + c.teams + '队）';
+  function ordinal(n) {
+    var s = ['th', 'st', 'nd', 'rd'], v = n % 100;
+    return n + (s[(v - 20) % 10] || s[v] || s[0]);
   }
 
+  // 少量老赛站上游只给了英文缩写（CCPC zstu onsite），这里补成城市
+  var ABBR = {
+    wpu: '西安', cuhk: '香港', dlmu: '大连', neu: '沈阳',
+    hdu: '杭州', nwpu: '西安', zstu: '杭州', final: '总决赛'
+  };
+
+  // 把上游冗长的赛事名压成「ICPC 51st 沈阳」这类短名；全名保留在 title 和简介里
+  function shortName(c) {
+    var name = String(c.name || '');
+    var group = c.group === 'ccpc' ? 'CCPC' : 'ICPC';
+    var base = name.replace(/^[「『][^」』]*[」』]\s*/, '')
+      .replace(/\s*[-—]\s*正式赛\s*$/, '')
+      .replace(/[（(]\s*正式赛\s*[）)]\s*$/, '')
+      .trim();
+
+    var edMatch = base.match(/第\s*(\d+)\s*届/);
+    var yearMatch = base.match(/(20\d{2})/);
+    var ed = edMatch ? ordinal(parseInt(edMatch[1], 10)) : (yearMatch ? yearMatch[1] : '');
+    if (!ed && c.key) ed = c.key;          // 名称里没有届次/年份时用赛季年份
+
+    var ab = base.replace(/^(?:ICPC|CCPC)\s*/i, '').match(/^([A-Za-z]{2,8})\s+(?:onsite|现场赛)$/i);
+    if (ab && ABBR[ab[1].toLowerCase()]) {
+      return [group, ed, ABBR[ab[1].toLowerCase()]].filter(Boolean).join(' ');
+    }
+
+    var type = '';
+    if (/女生专场|女子专场|女生赛/.test(base)) type = '女生专场';
+    else if (/高职专场/.test(base)) type = '高职专场';
+    else if (/总决赛/.test(base)) type = '总决赛';
+    else if (/邀请赛/.test(base)) type = '邀请赛';
+
+    if (type === '总决赛' || type === '女生专场' || type === '高职专场') {
+      return [group, ed, type].filter(Boolean).join(' ');
+    }
+
+    // 括号里的站点取最靠右的那个；（ICPC）、（正式赛）这类跳过
+    var site = '';
+    var parens = [], mm, re = /[（(]([^）)]+)[）)]/g;
+    while ((mm = re.exec(base))) parens.push(mm[1].trim());
+    for (var i = parens.length - 1; i >= 0; i--) {
+      var cand = parens[i].split(/暨/)[0].trim();
+      if (!cand || /^[A-Za-z0-9\s.\-·]+$/.test(cand) || /正式赛|非正式/.test(cand)) continue;
+      site = cand;
+      break;
+    }
+    if (!site) {
+      var seg = base.split(/(?:区域赛|邀请赛|现场赛|分站赛|选拔赛)/).pop() || '';
+      var m = seg.match(/^([\u4e00-\u9fa5]{2,5})站/);
+      if (m) site = m[1];
+    }
+    if (!site) {
+      var m2 = base.match(/([\u4e00-\u9fa5]{2,5})赛区/);
+      if (m2) site = m2[1];
+    }
+    if (!site) {
+      var m3 = base.match(/(?:竞赛|大赛)([\u4e00-\u9fa5]{2,5})站/);
+      if (m3) site = m3[1];
+    }
+    if (!site) return base || name;
+    return [group, ed, type, site].filter(Boolean).join(' ');
+  }
+
+  function contestLabel(c) {
+    return displayName(c) + '（' + c.teams + '队）';
+  }
+
+  // 同赛季短名 + 队数都一样时（如 2014 西安的 nwpu/wpu），补一个目录后缀区分
+  var SHORT = Object.create(null);
+  var SHORT_READY = false;
+
+  function idHint(c) {
+    var seg = String(c.id).split('/').pop();
+    return seg.replace(/[-_]?(onsite\d*|online)$/i, '').replace(/[-_]+/g, ' ').trim() || seg;
+  }
+
+  function ensureShortNames() {
+    if (SHORT_READY) return SHORT;
+    SHORT_READY = true;
+    var bySeason = Object.create(null);
+    state.contests.forEach(function (c) {
+      (bySeason[c.key] = bySeason[c.key] || []).push(c);
+    });
+    Object.keys(bySeason).forEach(function (k) {
+      var groups = Object.create(null);
+      bySeason[k].forEach(function (c) {
+        var n = shortName(c);
+        (groups[n] = groups[n] || []).push(c);
+      });
+      Object.keys(groups).forEach(function (n) {
+        var list = groups[n];
+        var teamSeen = Object.create(null);
+        list.forEach(function (c) { teamSeen[c.teams] = (teamSeen[c.teams] || 0) + 1; });
+        list.forEach(function (c) {
+          SHORT[c.id] = teamSeen[c.teams] > 1 ? n + '（' + idHint(c) + '）' : n;
+        });
+      });
+    });
+    return SHORT;
+  }
+
+  function displayName(c) { return ensureShortNames()[c.id] || shortName(c); }
+
+  function fmtDate(ts) {
+    if (!ts) return '';
+    var d = new Date(ts * 1000);
+    var m = d.getUTCMonth() + 1, day = d.getUTCDate();
+    return d.getUTCFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+  }
+
+  // 赛事下拉：先分 ICPC / CCPC，组内按比赛时间倒序（最近的在最上面）
   function fillContestFilter(seasonKey) {
     var sel = $('f-contest');
     var list = state.contests.map(function (c, i) { return { c: c, i: i }; })
       .filter(function (o) { return seasonKey === 'all' || o.c.key === seasonKey; });
+    list.sort(function (a, b) { return contestTs(b.c) - contestTs(a.c); });
+
     var byGroup = { icpc: [], ccpc: [] };
     list.forEach(function (o) { (byGroup[o.c.group] || (byGroup[o.c.group] = [])).push(o); });
+
     var html = '<option value="all">全部赛事</option>';
     ['icpc', 'ccpc'].forEach(function (g) {
       if (!byGroup[g].length) return;
       html += '<optgroup label="' + (g === 'icpc' ? 'ICPC' : 'CCPC') + '">' +
         byGroup[g].map(function (o) {
-          return '<option value="' + o.i + '">' + esc(contestLabel(o.c)) + '</option>';
+          return '<option value="' + o.i + '" title="' + esc(o.c.name) + '">' +
+            esc(contestLabel(o.c)) + '</option>';
         }).join('') + '</optgroup>';
     });
     sel.innerHTML = html;
@@ -250,6 +363,34 @@
     renderRows();
   }
 
+  function renderIntro() {
+    var el = $('contest-intro');
+    if (!el) return;
+
+    if (state.contest !== 'all') {
+      var c = state.contests[+state.contest];
+      if (!c) { el.hidden = true; return; }
+      var stat = [fmtDate(contestTs(c)), c.teams + ' 支队伍', c.problems + ' 题',
+        c.group === 'ccpc' ? 'CCPC' : 'ICPC'].concat(c.women ? ['女生专场'] : []);
+      el.innerHTML = '<b>' + esc(c.name) + '</b><span>' + esc(stat.join(' · ')) + '</span>';
+      el.hidden = false;
+      return;
+    }
+
+    var list = state.contests.filter(function (x) {
+      return state.season === 'all' || x.key === state.season;
+    });
+    if (!list.length) { el.hidden = true; return; }
+    var dates = list.map(contestTs).filter(Boolean).sort(function (a, b) { return a - b; });
+    var teams = 0;
+    list.forEach(function (x) { teams += x.teams; });
+    var span = dates.length > 1 ? fmtDate(dates[0]) + ' ~ ' + fmtDate(dates[dates.length - 1]) : fmtDate(dates[0]);
+    el.innerHTML = '<b>' + esc(state.season === 'all' ? '全部赛季' : state.season + ' 赛季') + '</b>' +
+      '<span>' + list.length + ' 场比赛 · ' + teams.toLocaleString() + ' 支队伍' +
+      (span ? ' · ' + esc(span) : '') + '</span>';
+    el.hidden = false;
+  }
+
   function renderRows() {
     var total = state.filtered.length;
     var pages = Math.max(1, Math.ceil(total / PAGE));
@@ -265,7 +406,7 @@
       return '<tr data-i="' + i + '">' +
         '<td data-label="名次" class="num ' + cls + '">' + r[1] + '</td>' +
         '<td data-label="赛季">' + esc(c.season) + '</td>' +
-        '<td data-label="赛事">' + esc(c.name) + wtag + '</td>' +
+        '<td data-label="赛事" title="' + esc(c.name) + '">' + esc(displayName(c)) + wtag + '</td>' +
         '<td data-label="学校" class="school">' + esc(schoolName(r)) + '</td>' +
         '<td data-label="队名">' + esc(r[5]) + tag + '</td>' +
         '<td data-label="队员" class="members">' + esc(r[6]) + '</td>' +
@@ -281,6 +422,7 @@
       (state.seasons.find(function (s) { return s.key === state.season; }) || {}).label || '';
     var cname = state.contest === 'all' ? '' : ((state.contests[+state.contest] || {}).name || '');
     note('已载入 ' + label + (cname ? ' · ' + cname : '') + ' · 共 ' + total.toLocaleString() + ' 条记录');
+    renderIntro();
     renderPager($('pager'), state.page, pages, function (p) { state.page = p; renderRows(); });
   }
 
@@ -380,7 +522,7 @@
     var body = c[5].slice().sort(function (a, b) { return b[0] - a[0]; })
       .map(function (h) {
         var ct = state.contests[h[0]];
-        return '<tr><td>' + esc(ct.season) + '</td><td>' + esc(ct.name) +
+        return '<tr><td>' + esc(ct.season) + '</td><td title="' + esc(ct.name) + '">' + esc(displayName(ct)) +
           (ct.women ? '<span class="tag tag-women">女生赛</span>' : '') + '</td>' +
           '<td class="num">' + h[1] + '</td><td class="num">' + h[2] + '</td>' +
           '<td class="num">' + h[3] + '</td></tr>';
@@ -427,7 +569,7 @@
         var ct = state.contests[e.cidx];
         var cls = e.rank === 1 ? ' rank-1' : e.rank === 2 ? ' rank-2' : e.rank === 3 ? ' rank-3' : '';
         return '<tr data-label="战绩"><td data-label="赛季">' + esc(ct.season) + '</td>' +
-          '<td data-label="赛事">' + esc(ct.name) +
+          '<td data-label="赛事" title="' + esc(ct.name) + '">' + esc(displayName(ct)) +
           (ct.women ? '<span class="tag tag-women">女生赛</span>' : '') + '</td>' +
           '<td data-label="队名">' + esc(e.team) + '</td>' +
           '<td data-label="名次" class="num' + cls + '">' + e.rank + '</td>' +
@@ -521,7 +663,7 @@
     var body = r.hist.slice().sort(function (a, b) { return b[0] - a[0]; })
       .map(function (h) {
         var ct = state.contests[h[0]];
-        return '<tr><td>' + esc(ct.season) + '</td><td>' + esc(ct.name) +
+        return '<tr><td>' + esc(ct.season) + '</td><td title="' + esc(ct.name) + '">' + esc(displayName(ct)) +
           (ct.women ? '<span class="tag tag-women">女生赛</span>' : '') + '</td>' +
           '<td>' + esc(h[3]) + '</td>' +
           '<td class="num">' + h[1] + '</td><td class="num">' + h[2] + '</td></tr>';
@@ -539,10 +681,11 @@
   function fillWomenFilter() {
     var sel = $('w-contest');
     var list = state.contests.map(function (c, i) { return { c: c, i: i }; })
-      .filter(function (o) { return o.c.women; });
+      .filter(function (o) { return o.c.women; })
+      .sort(function (a, b) { return contestTs(b.c) - contestTs(a.c); });
     sel.innerHTML = '<option value="all">全部女生赛</option>' + list.map(function (o) {
-      return '<option value="' + o.i + '">' + esc(o.c.season + ' ' + o.c.name) +
-        '（' + o.c.teams + '队）</option>';
+      return '<option value="' + o.i + '" title="' + esc(o.c.name) + '">' +
+        esc(displayName(o.c)) + '（' + o.c.teams + '队）</option>';
     }).join('');
     sel.value = state.wContest;
   }
@@ -588,7 +731,7 @@
       return '<tr data-w="' + i + '">' +
         '<td data-label="名次" class="num ' + cls + '">' + r[1] + '</td>' +
         '<td data-label="赛季">' + esc(c.season) + '</td>' +
-        '<td data-label="赛事">' + esc(c.name) + '</td>' +
+        '<td data-label="赛事" title="' + esc(c.name) + '">' + esc(displayName(c)) + '</td>' +
         '<td data-label="学校" class="school">' + esc(schoolName(r)) + '</td>' +
         '<td data-label="队名">' + esc(r[5]) + (r[7] ? '' : '<span class="tag">非正式</span>') + '</td>' +
         '<td data-label="队员" class="members">' + esc(r[6]) + '</td>' +

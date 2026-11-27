@@ -96,6 +96,40 @@ def season_year(group, season, parsed):
     return 0
 
 
+def looks_placeholder(date):
+    """上游部分赛站缺开始时间，用 9 月 1 日占位。"""
+    if not date:
+        return True
+    dt = datetime.fromtimestamp(ts_seconds(date), timezone.utc)
+    return dt.month == 9 and dt.day == 1
+
+
+def contest_signature(entry):
+    """用「学校|队名」集合识别同一场比赛：上游把部分赛事复制到了多个目录。"""
+    sig = set()
+    for item in entry["scored"]:
+        team = item["team"]
+        school = text_of(team.get("organization"))
+        if not school:
+            school = entry["org_map"].get(str(team.get("organization_id")), "")
+        school = clean_school(school)
+        tname = text_of(team.get("name")).strip()
+        if school and tname:
+            sig.add(school + "|" + tname)
+    return tuple(sorted(sig))
+
+
+def entry_score(item):
+    """重复赛事里挑更可信的一份：有明确届次 > 有真实日期 > ICPC > 名字更完整。"""
+    entry = item["entry"]
+    return (
+        1 if re.search(r"第\s*\d+\s*届", entry["name"]) else 0,
+        0 if looks_placeholder(entry["date"]) else 1,
+        1 if item["group"] == "icpc" else 0,
+        -len(entry["name"]),
+    )
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--raw", default=os.path.join(ROOT, "raw"))
@@ -161,6 +195,8 @@ def main():
             rows.append(rec)
             season_rows[str(year)].append(rec)
             career_hist[(school, tname)].append([cidx, rank, item["solved"], item["penalty"]])
+
+    pending = []        # 先收集所有赛事，去重后再写入
 
     for group in ("icpc", "ccpc"):
         gdir = os.path.join(raw_root, group)
@@ -240,7 +276,7 @@ def main():
                     })
 
                 scored.sort(key=lambda x: (-x["solved"], x["penalty"]))
-                parsed.append({
+                entry = {
                     "dir": contest,
                     "org_map": org_map,
                     "scored": scored,
@@ -248,13 +284,54 @@ def main():
                     "date": config.get("start_time") or 0,
                     "problems": len(problems),
                     "women": "girl" in contest.lower(),
-                })
+                }
+                entry["sig"] = contest_signature(entry)
+                parsed.append(entry)
 
             if not parsed:
                 continue
             year = season_year(group, season, parsed)
             for entry in parsed:
-                emit_contest(group, season, entry, year)
+                pending.append({"group": group, "season": season, "year": year, "entry": entry})
+
+    # --- 去重：上游把同一场比赛复制到多个目录，且常有「子集版」---
+    # 用队伍集合的重合度判定（同一事件有 90% 以上重合即视为重复），
+    # 同一簇里保留队伍最全的那份。
+    clusters = []
+    for item in pending:
+        sig = set(item["entry"]["sig"])
+        if len(sig) < 8:
+            clusters.append({"sig": sig, "items": [item]})
+            continue
+        hit = None
+        for cl in clusters:
+            rep = cl["sig"]
+            if len(rep) < 8:
+                continue
+            if len(sig & rep) >= 0.9 * min(len(sig), len(rep)):
+                hit = cl
+                break
+        if hit is None:
+            clusters.append({"sig": sig, "items": [item]})
+        else:
+            hit["items"].append(item)
+
+    kept, dropped = [], []
+    for cl in clusters:
+        winner = max(cl["items"], key=lambda x: (len(x["entry"]["sig"]), entry_score(x)))
+        kept.append(winner)
+        for item in cl["items"]:
+            if item is not winner:
+                dropped.append((item, winner))
+
+    if dropped:
+        print("duplicate contests dropped: %d" % len(dropped), flush=True)
+        for item, winner in dropped:
+            print("  - %s  [%s]  (保留: %s)" % (
+                item["entry"]["name"], item["entry"]["dir"], winner["entry"]["name"]), flush=True)
+
+    for item in sorted(kept, key=pending.index):
+        emit_contest(item["group"], item["season"], item["entry"], item["year"])
 
     # --- school aggregation (rows already reference schools by index) ---
     for rec in rows:
