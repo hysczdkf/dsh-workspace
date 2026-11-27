@@ -386,7 +386,7 @@
     list.forEach(function (x) { teams += x.teams; });
     var span = dates.length > 1 ? fmtDate(dates[0]) + ' ~ ' + fmtDate(dates[dates.length - 1]) : fmtDate(dates[0]);
     el.innerHTML = '<b>' + esc(state.season === 'all' ? '全部赛季' : state.season + ' 赛季') + '</b>' +
-      '<span>' + list.length + ' 场比赛 · ' + teams.toLocaleString() + ' 支队伍' +
+      '<span>' + list.length + ' 场比赛 · ' + teams.toLocaleString() + ' 队次' +
       (span ? ' · ' + esc(span) : '') + '</span>';
     el.hidden = false;
   }
