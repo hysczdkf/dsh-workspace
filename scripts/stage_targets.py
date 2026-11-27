@@ -54,6 +54,8 @@ def main():
     ap.add_argument("--dest", default="raw")
     ap.add_argument("--targets", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "targets.json"))
     ap.add_argument("--quiet", action="store_true")
+    ap.add_argument("--allow-missing", action="store_true",
+                    help="有赛站缺失时仍返回成功（默认返回 1，避免上游重构后静默缩水）")
     args = ap.parse_args()
 
     targets = json.load(open(args.targets, encoding="utf-8"))
@@ -101,6 +103,10 @@ def main():
             for p in new[:40]:
                 print("  +", p, flush=True)
 
+    if staged < len(wanted) and not args.allow_missing:
+        print("\nERROR: %d/%d 个赛站在上游找不到，拒绝继续（修复 targets.json 或加 --allow-missing）"
+              % (len(wanted) - staged, len(wanted)), file=sys.stderr, flush=True)
+        return 1
     return 0 if staged else 1
 
 

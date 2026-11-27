@@ -74,6 +74,11 @@ python -m http.server 8000 --directory docs
 
 更新失败时会自动开一个 issue，附运行日志链接。
 
+> **关于上游目录命名**：`xcpcio/board-data` 从 2025 年起把老赛季目录从年份改成了届次（`data/icpc/2009` → `data/icpc/34th`），2017 赛季的赛站也从学校名改成了城市名（`pku_onsite` → `beijing`）。因此 `targets.json` 统一按上游当前路径书写；`build_dataset.py` 里的 `canonical_season()` 会把 45 届及以前映射回起始年份，保证前端赛季 key（`icpc-2009` 等）不变。
+>
+> 若上游再次改动目录，CI 会因「赛站缺失」或「场次缩水 >10%」直接失败并开 issue，而不会静默发布残缺数据。
+
+
 ## 数据口径
 
 - **名次**：按 ICPC 规则重算 —— 过题数降序、罚时升序，同题同罚时并列。

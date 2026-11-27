@@ -55,11 +55,29 @@ def season_label(group, season):
     return ("ICPC " + season) if group == "icpc" else ("CCPC " + season)
 
 
+ORDINAL = re.compile(r"^(\d+)(st|nd|rd|th)$")
+
+
+def canonical_season(group, season):
+    """上游从 2025 年起把老赛季目录从年份改成了届次（2009 -> 34th）。
+
+    前端赛季 key 要保持稳定，所以 ICPC 45 届及以前仍按起始年份命名：
+    34th -> 2009（34 + 1975 = 2009），46th 起沿用届次。
+    """
+    if group == "icpc":
+        m = ORDINAL.match(season)
+        if m and int(m.group(1)) <= 45:
+            return str(1975 + int(m.group(1)))
+    return season
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--raw", default=os.path.join(ROOT, "raw"))
     ap.add_argument("--out", default=os.path.join(ROOT, "docs", "data"))
     ap.add_argument("--min-teams", type=int, default=8)
+    ap.add_argument("--force", action="store_true",
+                    help="允许比赛场次比现有 index.json 减少超过 10%%（默认拒绝，防上游重构导致数据缩水）")
     args = ap.parse_args()
 
     raw_root = args.raw
@@ -152,11 +170,12 @@ def main():
 
                 scored.sort(key=lambda x: (-x["solved"], x["penalty"]))
                 cidx = len(contests)
+                skey = canonical_season(group, season)
                 contests.append({
                     "id": "%s/%s/%s" % (group, season, contest),
                     "group": group,
-                    "season": season_label(group, season),
-                    "key": season_key(group, season),
+                    "season": season_label(group, skey),
+                    "key": season_key(group, skey),
                     "name": text_of(config.get("contest_name")) or contest,
                     "date": config.get("start_time") or 0,
                     "problems": len(problems),
@@ -254,6 +273,21 @@ def main():
         careers_out.append([school, tname, len(hist), min(h[1] for h in hist),
                             sum(h[2] for h in hist), hist])
     careers_out.sort(key=lambda c: (-c[2], -c[4]))
+
+    # 护栏：上游重构目录时，之前会「静默成功」但场次大幅缩水，这里直接拒绝写入。
+    prev_path = os.path.join(args.out, "index.json")
+    if os.path.exists(prev_path) and not args.force:
+        try:
+            prev = json.load(open(prev_path, encoding="utf-8"))
+            prev_n = int(prev.get("counts", {}).get("contests", 0) or 0)
+        except (ValueError, OSError):
+            prev_n = 0
+        if prev_n and len(contests) < prev_n * 0.9:
+            print("REFUSING: contests %d -> %d (-%.0f%%)，上游可能重构了目录，"
+                  "请检查 scripts/targets.json；确认无误可加 --force"
+                  % (prev_n, len(contests), 100.0 * (prev_n - len(contests)) / prev_n),
+                  file=sys.stderr)
+            return 2
 
     os.makedirs(args.out, exist_ok=True)
     with open(os.path.join(args.out, "index.json"), "w", encoding="utf-8") as f:
