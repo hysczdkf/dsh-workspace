@@ -1,0 +1,94 @@
+name: 自动更新赛事数据
+
+on:
+  schedule:
+    # 每周一 03:17 UTC（北京时间 11:17）重建一次。
+    # 上游 board-data 在赛季中会陆续补榜单，周更足够。
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/targets.json'
+      - 'scripts/stage_targets.py'
+      - 'scripts/build_dataset.py'
+      - '.github/workflows/update-data.yml'
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: update-dataset
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 拉取上游 board-data
+        run: |
+          git clone --depth 1 https://github.com/xcpcio/board-data.git /tmp/board-data
+          du -sh /tmp/board-data
+
+      - name: 只挑 targets.json 里的赛站
+        run: |
+          set -o pipefail
+          python scripts/stage_targets.py --src /tmp/board-data --dest raw 2>&1 | tee stage.log
+
+      - name: 重建前端数据
+        run: |
+          set -o pipefail
+          python scripts/build_dataset.py --raw raw --out docs/data 2>&1 | tee build.log
+
+      - name: 写入任务摘要
+        if: always()
+        run: |
+          {
+            echo '### 数据集重建结果'
+            echo ''
+            echo '```'
+            tail -n 25 build.log 2>/dev/null || tail -n 25 stage.log 2>/dev/null || echo 'no log'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 提交变更
+        id: commit
+        run: |
+          git config user.name 'dsh-data-bot'
+          git config user.email 'dsh-data-bot@users.noreply.github.com'
+          git add -A docs/data
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "数据没有变化，跳过提交"
+          else
+            git commit -m "chore(data): 自动更新赛事数据 [skip ci]"
+            git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 失败时提 issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cat > /tmp/issue.md <<'BODY'
+          本次自动更新失败了。
+
+          运行日志：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+          常见原因：
+          - 上游 board-data 改了目录结构或文件格式
+          - targets.json 里的某个赛站在上游被改名或删除
+
+          修复后可在 Actions 页面手动触发 workflow_dispatch 重跑。
+          BODY
+          gh issue create --title "数据自动更新失败 ($(date -u +%Y-%m-%d))" --body-file /tmp/issue.md || true

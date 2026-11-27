@@ -112,8 +112,15 @@
   "data/icpc/50th/wuhan",
   "data/icpc/50th/xian",
   "data/icpc/51st/chengdu",
+  "data/icpc/51st/jiangxi-invitational",
+  "data/icpc/51st/nanjing",
+  "data/icpc/51st/shenyang",
+  "data/icpc/51st/shenyang-invitational",
+  "data/icpc/51st/shenzhen-invitational",
   "data/icpc/51st/wuhan",
-  "data/icpc/51st/xian"
+  "data/icpc/51st/wuhan-invitational",
+  "data/icpc/51st/xian",
+  "data/icpc/51st/xian-invitational"
  ],
  "ccpc": [
   "data/ccpc/10th/chongqing",
@@ -123,8 +130,10 @@
   "data/ccpc/11th/chongqing",
   "data/ccpc/11th/harbin",
   "data/ccpc/11th/jinan",
+  "data/ccpc/11th/nanchang-invitational",
   "data/ccpc/11th/northeastern",
   "data/ccpc/11th/zhengzhou",
+  "data/ccpc/11th/zhengzhou-invitational",
   "data/ccpc/2015/nyist_onsite",
   "data/ccpc/2016/ahu_onsite",
   "data/ccpc/2016/cuhk_onsite",

@@ -1,4 +1,4 @@
-﻿# ICPC / CCPC 中国队史档案
+# ICPC / CCPC 中国队史档案
 
 把 ICPC 中国区域赛、EC-Final 与 CCPC 的历年参赛队伍汇总成一个可检索的静态网页：**学校、队名、队员、过题数、罚时、名次**，支持按赛季/赛事筛选、关键词搜索，以及单支队伍的生涯回看。
 
@@ -18,17 +18,22 @@ python -m http.server 8000 --directory docs
 页面有四个视图：
 
 - **队伍战绩**：按赛季/赛事筛选，搜索学校/队名/队员（空格分隔多关键词），勾选「只看女生赛」可只看女子专场；点击任意一行查看该队的完整参赛历史。
-- **学校总览**：各校出场次数、参赛队伍数、历史最佳名次。
+- **学校总览**：各校出场次数、参赛队伍数、历史最佳名次；**点击任意一所学校可看该校历年全部参赛记录**（队伍、名次、过题、罚时，按时间倒序）。
 - **队伍生涯**：按出场次数/最佳名次/累计过题排序，看哪支队伍参赛最久。
 - **选手检索**：输入姓名（从姓氏开始）查某位选手的完整参赛记录。**同名不同校视为不同的人**，会在列表里按学校分开显示；同名同校的多次参赛自动合并为一人。
+
+手机上表格会自动折成卡片（每行一张卡，字段名在左侧），不需要横向拖动。
 
 ## 项目结构
 
 ```
 scripts/
   fetch_data.py      从 xcpcio/board-data 拉取原始榜单 JSON（带缓存、重试、大小校验）
+  stage_targets.py   从 board-data 检出目录里只挑 targets.json 列出的赛站，供 CI 使用
   build_dataset.py   计算名次/罚时，聚合成前端用的精简数据
   targets.json       要抓取的赛事列表
+.github/workflows/
+  update-data.yml    每周自动重建数据集并提交（也可手动触发）
 docs/
   index.html         页面
   style.css
@@ -51,6 +56,23 @@ python scripts/build_dataset.py
 # 3. 本地预览
 python -m http.server 8000 --directory docs
 ```
+
+## 自动更新
+
+`.github/workflows/update-data.yml` 会在**每周一 11:17（北京时间）**自动跑一遍：
+
+1. 浅克隆 `xcpcio/board-data`；
+2. `stage_targets.py` 只挑出 `targets.json` 里的赛站，避免把上游所有赛区都算进来；
+3. `build_dataset.py` 重建 `docs/data/`；
+4. 有变化就自动提交（`chore(data): 自动更新赛事数据 [skip ci]`），GitHub Pages 随即生效。
+
+也可以：
+
+- 在 Actions 页面点 **Run workflow** 手动触发；
+- 改动 `scripts/targets.json` 后推送，会自动重建一次（新增赛站就靠这个）；
+- 想看看上游还有哪些没收录的赛站：`python scripts/stage_targets.py --src <board-data 目录> --dest raw` 会列出候选（已排除 warmup/assets）。
+
+更新失败时会自动开一个 issue，附运行日志链接。
 
 ## 数据口径
 
