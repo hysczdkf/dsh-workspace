@@ -264,8 +264,18 @@ def main():
         if entry[3] is None or rec[1] < entry[3]:
             entry[3] = rec[1]              # best rank
 
-    schools_out = [[e[0], e[1], len(e[2]), e[3]] for e in school_list]
-    schools_out.sort(key=lambda s: (-s[1], s[0]))
+    # --- 学校按出场次数重排：必须先算出「旧下标 -> 新下标」的映射，
+    #     并把 rows / people 里引用学校的下标一起改掉，否则学校和队伍会整体错位。
+    order = sorted(range(len(school_list)),
+                   key=lambda i: (-school_list[i][1], school_list[i][0]))
+    newpos = [0] * len(school_list)
+    for pos, old in enumerate(order):
+        newpos[old] = pos
+    for rec in rows:
+        rec[4] = newpos[rec[4]]
+
+    schools_out = [[school_list[i][0], school_list[i][1],
+                    len(school_list[i][2]), school_list[i][3]] for i in order]
 
     # --- 选手索引：姓名 -> 学校 -> 参赛记录 ---
     # 同名不同校视为不同的人，同名同校合并为同一人
