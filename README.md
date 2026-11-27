@@ -103,6 +103,8 @@ python -m http.server 8000 --directory docs
 
 本机环境访问 `github.com`（443）不稳定、`raw.githubusercontent.com` 与 `cdn.jsdelivr.net` 被重置，因此抓取走 `api.github.com` 的 **git blobs API**（`/contents` 对超过 1MB 的文件会返回空内容，不可用）。
 
+`docs/index.html` 里引用的是 `app.js?v=` / `style.css?v=` 带版本号的地址：GitHub Pages 对静态资源缓存 10 分钟，改完前端记得同步改这个版本号。同时 `app.js` 对所有 DOM 绑定做了缺元素保护（`on()` / `onBody()`），所以即使浏览器拿到的是旧 HTML，也只会降级而不会整页报错。
+
 ## 许可
 
 代码 MIT。数据来自 [xcpcio/board-data](https://github.com/xcpcio/board-data)，同样以 MIT 发布（Copyright © 2020-present XCPCIO），原始榜单版权归各赛事主办方所有。转载或再分发请保留出处与许可声明。

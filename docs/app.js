@@ -24,6 +24,22 @@
 
   function $(id) { return document.getElementById(id); }
 
+  // 版本错配保护：HTML 与 JS 不同步时（浏览器缓存旧 HTML），缺元素也不应整页崩掉
+  function on(id, evt, fn) {
+    var el = $(id);
+    if (el) el.addEventListener(evt, fn);
+  }
+
+  function onBody(id, evt, fn) {
+    var el = $(id);
+    if (el && el.tBodies && el.tBodies[0]) el.tBodies[0].addEventListener(evt, fn);
+  }
+
+  function hideModal() {
+    var m = $('modal');
+    if (m) m.hidden = true;
+  }
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -585,45 +601,46 @@
         document.querySelectorAll('.tab').forEach(function (b) { b.classList.remove('active'); });
         document.querySelectorAll('.panel').forEach(function (p) { p.classList.remove('active'); });
         btn.classList.add('active');
-        $('panel-' + btn.dataset.tab).classList.add('active');
+        var panel = $('panel-' + btn.dataset.tab);
+        if (panel) panel.classList.add('active');
         if (btn.dataset.tab === 'careers') ensureCareers().catch(showError);
         if (btn.dataset.tab === 'schools') renderSchools();
         if (btn.dataset.tab === 'women') ensureWomenLoaded().then(renderWomen).catch(showError);
       });
     });
 
-    $('f-season').addEventListener('change', function (e) {
+    on('f-season', 'change', function (e) {
       switchSeason(e.target.value).catch(showError);
     });
 
-    $('f-contest').addEventListener('change', function (e) {
+    on('f-contest', 'change', function (e) {
       state.contest = e.target.value;
       applyRows();
     });
 
     var qt;
-    $('f-q').addEventListener('input', function (e) {
+    on('f-q', 'input', function (e) {
       clearTimeout(qt);
       qt = setTimeout(function () { state.q = e.target.value; applyRows(); }, 160);
     });
-    $('f-sort').addEventListener('change', function (e) { state.sort = e.target.value; applyRows(); });
+    on('f-sort', 'change', function (e) { state.sort = e.target.value; applyRows(); });
 
-    $('w-contest').addEventListener('change', function (e) {
+    on('w-contest', 'change', function (e) {
       state.wContest = e.target.value;
       state.wPage = 1;
       renderWomen();
     });
-    $('w-sort').addEventListener('change', function (e) {
+    on('w-sort', 'change', function (e) {
       state.wSort = e.target.value;
       renderWomen();
     });
 
     var pt;
-    $('p-q').addEventListener('input', function (e) {
+    on('p-q', 'input', function (e) {
       clearTimeout(pt);
       pt = setTimeout(function () { state.pQ = e.target.value; renderPeople(); }, 220);
     });
-    $('tbl-people').tBodies[0].addEventListener('click', function (e) {
+    onBody('tbl-people', 'click', function (e) {
       var tr = e.target.closest('tr');
       if (!tr || tr.dataset.p === undefined || tr.dataset.p === '') return;
       var person = state.pResults && state.pResults[+tr.dataset.p];
@@ -631,38 +648,38 @@
     });
 
     var st;
-    $('s-q').addEventListener('input', function (e) {
+    on('s-q', 'input', function (e) {
       clearTimeout(st);
       st = setTimeout(function () { state.sQ = e.target.value; state.sPage = 1; renderSchools(); }, 160);
     });
 
     var ct;
-    $('c-q').addEventListener('input', function (e) {
+    on('c-q', 'input', function (e) {
       clearTimeout(ct);
       ct = setTimeout(function () { state.cQ = e.target.value; state.cPage = 1; renderCareers(); }, 160);
     });
-    $('c-sort').addEventListener('change', function (e) { state.cSort = e.target.value; renderCareers(); });
+    on('c-sort', 'change', function (e) { state.cSort = e.target.value; renderCareers(); });
 
-    $('tbl-rows').tBodies[0].addEventListener('click', function (e) {
+    onBody('tbl-rows', 'click', function (e) {
       var tr = e.target.closest('tr');
       if (!tr || !tr.dataset.i) return;
       var r = state.rows[+tr.dataset.i];
       openCareer(schoolName(r), r[5]);
     });
-    $('tbl-careers').tBodies[0].addEventListener('click', function (e) {
+    onBody('tbl-careers', 'click', function (e) {
       var tr = e.target.closest('tr');
       if (!tr) return;
       openCareer(tr.dataset.school, tr.dataset.team);
     });
-    $('tbl-schools').tBodies[0].addEventListener('click', function (e) {
+    onBody('tbl-schools', 'click', function (e) {
       var tr = e.target.closest('tr');
       if (!tr || !tr.dataset.school) return;
       openSchool(tr.dataset.school);
     });
 
-    $('modal-close').addEventListener('click', function () { $('modal').hidden = true; });
-    $('modal').addEventListener('click', function (e) { if (e.target === $('modal')) $('modal').hidden = true; });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') $('modal').hidden = true; });
+    on('modal-close', 'click', function () { hideModal(); });
+    on('modal', 'click', function (e) { if (e.target === $('modal')) hideModal(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hideModal(); });
   }
 
   getJson('data/index.json').then(function (idx) {
