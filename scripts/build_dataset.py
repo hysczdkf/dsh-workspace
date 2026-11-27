@@ -307,6 +307,9 @@ def main():
     seasons_out.sort(key=lambda s: -max([ts_seconds(c["date"]) for c in contests if c["key"] == s["key"]] or [0]))
 
     index = {
+        # 每次构建的唯一标记：前端用它给 data/*.json 加 ?v=，避免浏览器缓存
+        # 旧的 rows/index 混用（学校下标变化时尤其重要）
+        "generated": datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S"),
         "contests": contests,
         "schools": schools_out,
         "seasons": seasons_out,

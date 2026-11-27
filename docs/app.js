@@ -53,6 +53,13 @@
     });
   }
 
+  // index.json 里的构建标记用于给数据文件加 ?v=，避免旧的 rows 配新的 index
+  var DATA_V = '';
+  function dataUrl(url) {
+    if (!DATA_V) return url;
+    return url + (url.indexOf('?') === -1 ? '?' : '&') + 'v=' + encodeURIComponent(DATA_V);
+  }
+
   function seasonFile(key) { return 'data/rows-' + key + '.json'; }
 
   function note(text) { $('rows-meta').textContent = text; }
@@ -61,7 +68,7 @@
 
   function loadSeason(key) {
     if (state.loaded[key]) return Promise.resolve();
-    return getJson(seasonFile(key)).then(function (rows) {
+    return getJson(dataUrl(seasonFile(key))).then(function (rows) {
       state.loaded[key] = true;
       for (var i = 0; i < rows.length; i++) state.rows.push(rows[i]);
     });
@@ -308,7 +315,7 @@
     if (state.careers) return Promise.resolve();
     $('tbl-careers').tBodies[0].innerHTML =
       '<tr><td colspan="6" style="text-align:center;color:#8b93a3">正在加载队伍生涯数据（约 2 MB）…</td></tr>';
-    return getJson('data/careers.json').then(function (list) {
+    return getJson(dataUrl('data/careers.json')).then(function (list) {
       state.careers = list;
       list.forEach(function (c) {
         careerMap.set(c[0] + '\u0000' + c[1], c);
@@ -439,7 +446,7 @@
   function ensureShard(bucket) {
     if (state.shards[bucket]) return Promise.resolve(state.shards[bucket]);
     var file = 'data/people-' + ('0' + bucket).slice(-2) + '.json';
-    return getJson(file).then(function (data) {
+    return getJson(dataUrl(file)).then(function (data) {
       state.shards[bucket] = data;
       return data;
     });
@@ -687,6 +694,7 @@
     state.schools = idx.schools;
     state.seasons = idx.seasons;
     state.counts = idx.counts;
+    DATA_V = idx.generated || '';
     $('loading').style.display = 'none';
     bind();
     boot();
