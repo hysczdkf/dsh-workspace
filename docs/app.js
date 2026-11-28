@@ -8,15 +8,16 @@
     rows: [],
     loaded: Object.create(null),
     careers: null,
+    view: 'rows',          // 当前视图（与 hash 同步）
     season: null,          // season key, or 'all'
     contest: 'all',
     q: '',
-    sort: 'rank',
+    sort: 'rank', sortDir: 1,
     page: 1,
-    sPage: 1, sQ: '',
+    sPage: 1, sQ: '', sSort: 'appear', sDir: 1,
     cPage: 1, cQ: '', cSort: 'appear',
     wPage: 1, wContest: 'all', wSort: 'rank',
-    pQ: '',
+    pQ: '', pResults: [],
     shards: Object.create(null),
     filtered: []
   };
@@ -35,9 +36,13 @@
     if (el && el.tBodies && el.tBodies[0]) el.tBodies[0].addEventListener(evt, fn);
   }
 
+  var lastFocus = null;
+
   function hideModal() {
     var m = $('modal');
     if (m) m.hidden = true;
+    if (lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) {} }
+    lastFocus = null;
   }
 
   function esc(s) {
@@ -66,6 +71,87 @@
   }
 
   function seasonFile(key) { return 'data/rows-' + key + '.json'; }
+
+  // ---------- URL 状态：视图/筛选/页码写进 hash，可分享、刷新可恢复 ----------
+  var VIEWS = ['rows', 'women', 'schools', 'careers', 'people'];
+  var SORT_KEYS = { rows: ['rank', 'solved', 'school', 'time'], schools: ['appear', 'teams', 'best'] };
+  // 各列的「自然顺序」是否从大到小；school/best 是升序更好
+  var SORT_NATURAL_DESC = { rank: 1, solved: 1, time: 1, appear: 1, teams: 1, school: 0, best: 0 };
+  var applyingHash = false;
+  var REDUCE = false;
+  try { REDUCE = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+
+  function readHash() {
+    var raw = String(location.hash || '').replace(/^#/, '');
+    var out = {};
+    if (!raw) return out;
+    raw.split('&').forEach(function (kv) {
+      if (!kv) return;
+      var i = kv.indexOf('=');
+      var k = i < 0 ? kv : kv.slice(0, i);
+      var v = i < 0 ? '' : kv.slice(i + 1);
+      try { out[decodeURIComponent(k)] = decodeURIComponent(v); } catch (e) { out[k] = v; }
+    });
+    return out;
+  }
+
+  function encodeState() {
+    var p = ['view=' + state.view];
+    if (state.view === 'rows') {
+      p.push('season=' + encodeURIComponent(state.season || 'all'));
+      p.push('contest=' + encodeURIComponent(state.contest));
+      if (state.q.trim()) p.push('q=' + encodeURIComponent(state.q.trim()));
+      p.push('sort=' + state.sort);
+      if (state.sortDir !== 1) p.push('dir=-1');
+      if (state.page > 1) p.push('p=' + state.page);
+    } else if (state.view === 'women') {
+      p.push('wc=' + encodeURIComponent(state.wContest));
+      p.push('ws=' + state.wSort);
+      if (state.wPage > 1) p.push('wp=' + state.wPage);
+    } else if (state.view === 'schools') {
+      if (state.sQ.trim()) p.push('sq=' + encodeURIComponent(state.sQ.trim()));
+      p.push('ss=' + state.sSort);
+      if (state.sDir !== 1) p.push('sd=-1');
+      if (state.sPage > 1) p.push('sp=' + state.sPage);
+    } else if (state.view === 'careers') {
+      if (state.cQ.trim()) p.push('cq=' + encodeURIComponent(state.cQ.trim()));
+      p.push('cs=' + state.cSort);
+      if (state.cPage > 1) p.push('cp=' + state.cPage);
+    } else if (state.view === 'people') {
+      if (state.pQ.trim()) p.push('pq=' + encodeURIComponent(state.pQ.trim()));
+    }
+    return p.join('&');
+  }
+
+  function syncHash() {
+    if (applyingHash) return;
+    var h = '#' + encodeState();
+    if (location.hash === h) return;
+    try {
+      if (history.replaceState) history.replaceState(null, '', h);
+      else location.hash = h;
+    } catch (e) { location.hash = h; }
+  }
+
+  function scrollToTable(pagerEl) {
+    var wrap = pagerEl && pagerEl.previousElementSibling;
+    var top = 0;
+    if (wrap && wrap.getBoundingClientRect) {
+      top = Math.max(0, wrap.getBoundingClientRect().top + (window.pageYOffset || 0) - 64);
+    }
+    try { window.scrollTo({ top: top, behavior: REDUCE ? 'auto' : 'smooth' }); }
+    catch (e) { window.scrollTo(0, top); }
+  }
+
+  function syncSortHeaders(table, sort, dir) {
+    if (!table || !table.tHead) return;
+    Array.prototype.forEach.call(table.tHead.querySelectorAll('th[data-sort]'), function (th) {
+      var key = th.getAttribute('data-sort');
+      if (key !== sort) { th.setAttribute('aria-sort', 'none'); return; }
+      var desc = SORT_NATURAL_DESC[key] !== 0 ? dir > 0 : dir < 0;
+      th.setAttribute('aria-sort', desc ? 'descending' : 'ascending');
+    });
+  }
 
   function note(text) { $('rows-meta').textContent = text; }
 
@@ -135,6 +221,8 @@
     $('st-teams').textContent = counts.teams.toLocaleString();
 
     fillSeasonFilter();
+    setTabClasses('rows');
+    if (restoreFromHash()) return;
 
     // 首屏只显示最近一场：赛季定位到它所在的年份，赛事定位到它本身
     var latest = latestContest();
@@ -357,10 +445,119 @@
     $('f-season').value = key;
     fillContestFilter(key);
     note('正在加载 …');
-    return ensureLoaded().then(applyRows);
+    return ensureLoaded().then(function () { applyRows(); });
   }
 
-  function applyRows() {
+  // ---------- 视图切换 / 表头排序 / 从 hash 恢复 ----------
+
+  function setTabClasses(view) {
+    state.view = view;
+    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) {
+      var on = b.dataset.tab === view;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+      b.setAttribute('tabindex', on ? '0' : '-1');
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.panel'), function (p) {
+      p.classList.toggle('active', p.id === 'panel-' + view);
+    });
+  }
+
+  function activateTab(view) {
+    if (VIEWS.indexOf(view) < 0) view = 'rows';
+    setTabClasses(view);
+    if (view === 'careers') return ensureCareers().catch(showError);
+    if (view === 'schools') { renderSchools(); return Promise.resolve(); }
+    if (view === 'women') return ensureWomenLoaded().then(renderWomen).catch(showError);
+    if (view === 'rows') syncHash();
+    return Promise.resolve();
+  }
+
+  function sortRowsBy(key) {
+    if (state.sort === key) state.sortDir = state.sortDir < 0 ? 1 : -1;
+    else { state.sort = key; state.sortDir = 1; }
+    var sel = $('f-sort');
+    if (sel) sel.value = key;
+    applyRows();
+  }
+
+  function sortSchoolsBy(key) {
+    if (state.sSort === key) state.sDir = state.sDir < 0 ? 1 : -1;
+    else { state.sSort = key; state.sDir = 1; }
+    state.sPage = 1;
+    renderSchools();
+  }
+
+  function restoreFromHash() {
+    var h = readHash();
+    if (!h.view || VIEWS.indexOf(h.view) < 0) return false;
+    applyingHash = true;
+    try {
+      var view = h.view;
+      if (view === 'rows') {
+        var season = h.season || 'all';
+        var okSeason = season === 'all' || state.seasons.some(function (s) { return s.key === season; });
+        state.season = okSeason ? season : 'all';
+        state.q = h.q || '';
+        state.sort = SORT_KEYS.rows.indexOf(h.sort) >= 0 ? h.sort : 'rank';
+        state.sortDir = h.dir === '-1' ? -1 : 1;
+        state.page = Math.max(1, parseInt(h.p, 10) || 1);
+        $('f-season').value = state.season;
+        fillContestFilter(state.season);
+        var ci = parseInt(h.contest, 10);
+        state.contest = (h.contest !== undefined && h.contest !== 'all' && !isNaN(ci) &&
+          state.contests[ci] && (state.season === 'all' || state.contests[ci].key === state.season))
+          ? String(ci) : 'all';
+        $('f-contest').value = state.contest;
+        $('f-q').value = state.q;
+        $('f-sort').value = state.sort;
+        note('正在加载 …');
+        setTabClasses('rows');
+        ensureLoaded().then(function () { applyRows(false); }).catch(showError);
+      } else if (view === 'women') {
+        state.wContest = h.wc || 'all';
+        state.wSort = ['rank', 'solved', 'school'].indexOf(h.ws) >= 0 ? h.ws : 'rank';
+        state.wPage = Math.max(1, parseInt(h.wp, 10) || 1);
+        setTabClasses('women');
+        ensureWomenLoaded().then(function () {
+          var ws = $('w-sort');
+          if (ws) ws.value = state.wSort;
+          renderWomen();
+        }).catch(showError);
+      } else if (view === 'schools') {
+        state.sQ = h.sq || '';
+        state.sSort = SORT_KEYS.schools.indexOf(h.ss) >= 0 ? h.ss : 'appear';
+        state.sDir = h.sd === '-1' ? -1 : 1;
+        state.sPage = Math.max(1, parseInt(h.sp, 10) || 1);
+        var sq = $('s-q');
+        if (sq) sq.value = state.sQ;
+        setTabClasses('schools');
+        renderSchools();
+      } else if (view === 'careers') {
+        state.cQ = h.cq || '';
+        state.cSort = ['appear', 'best', 'solved'].indexOf(h.cs) >= 0 ? h.cs : 'appear';
+        state.cPage = Math.max(1, parseInt(h.cp, 10) || 1);
+        var cq = $('c-q');
+        if (cq) cq.value = state.cQ;
+        var cs = $('c-sort');
+        if (cs) cs.value = state.cSort;
+        setTabClasses('careers');
+        ensureCareers().catch(showError);
+      } else if (view === 'people') {
+        state.pQ = h.pq || '';
+        var pq = $('p-q');
+        if (pq) pq.value = state.pQ;
+        setTabClasses('people');
+        if (state.pQ.trim()) renderPeople();
+        syncHash();
+      }
+      return true;
+    } finally {
+      applyingHash = false;
+    }
+  }
+
+  function applyRows(resetPage) {
     var q = state.q.trim().toLowerCase();
     var terms = q ? q.split(/\s+/) : [];
     var contest = state.contest;
@@ -385,25 +582,23 @@
     }
 
     var sort = state.sort;
-    if (sort === 'rank') {
-      // 跨赛事时按比赛时间倒序，同一场内按名次
-      idx.sort(function (a, b) {
-        return contestTs(state.contests[state.rows[b][0]]) - contestTs(state.contests[state.rows[a][0]]) ||
+    var sign = state.sortDir < 0 ? -1 : 1;
+    idx.sort(function (a, b) {
+      var r;
+      if (sort === 'school') {
+        r = schoolName(state.rows[a]).localeCompare(schoolName(state.rows[b]), 'zh-CN');
+      } else if (sort === 'solved') {
+        r = state.rows[b][2] - state.rows[a][2] || state.rows[a][1] - state.rows[b][1];
+      } else {
+        // rank / time：先按比赛时间倒序，同一场内按名次
+        r = contestTs(state.contests[state.rows[b][0]]) - contestTs(state.contests[state.rows[a][0]]) ||
           state.rows[a][1] - state.rows[b][1];
-      });
-    } else if (sort === 'solved') {
-      idx.sort(function (a, b) { return state.rows[b][2] - state.rows[a][2] || state.rows[a][1] - state.rows[b][1]; });
-    } else if (sort === 'school') {
-      idx.sort(function (a, b) { return schoolName(state.rows[a]).localeCompare(schoolName(state.rows[b]), 'zh-CN'); });
-    } else if (sort === 'time') {
-      idx.sort(function (a, b) {
-        return contestTs(state.contests[state.rows[b][0]]) - contestTs(state.contests[state.rows[a][0]]) ||
-          state.rows[a][1] - state.rows[b][1];
-      });
-    }
+      }
+      return r * sign;
+    });
 
     state.filtered = idx;
-    state.page = 1;
+    if (resetPage !== false) state.page = 1;
     renderRows();
   }
 
@@ -462,7 +657,7 @@
     }).join('');
 
     $('tbl-rows').tBodies[0].innerHTML = html ||
-      '<tr><td colspan="9" style="text-align:center;color:#8b93a3">没有匹配的记录</td></tr>';
+      '<tr><td colspan="9" class="empty">没有匹配的记录</td></tr>';
 
     var label = state.season === 'all' ? '全部赛季' :
       (state.seasons.find(function (s) { return s.key === state.season; }) || {}).label || '';
@@ -473,34 +668,58 @@
       note('已载入 ' + label + (cname ? ' · ' + cname : '') + ' · 共 ' + total.toLocaleString() + ' 条记录');
     }
     renderIntro();
-    renderPager($('pager'), state.page, pages, function (p) { state.page = p; renderRows(); });
+    syncSortHeaders($('tbl-rows'), state.sort, state.sortDir);
+    renderPager($('pager'), state.page, pages, function (p) { state.page = p; renderRows(); }, total);
+    syncHash();
   }
 
-  function renderPager(el, page, pages, go) {
+  function renderPager(el, page, pages, go, total) {
+    if (!el) return;
     if (pages <= 1) { el.innerHTML = ''; return; }
+    var info = '第 ' + page + ' / ' + pages + ' 页' +
+      (total != null ? ' · 共 ' + total.toLocaleString() + ' 条' : '');
     el.innerHTML =
-      '<button ' + (page <= 1 ? 'disabled' : '') + ' data-p="' + (page - 1) + '">上一页</button>' +
-      '<span class="info">' + page + ' / ' + pages + '</span>' +
-      '<button ' + (page >= pages ? 'disabled' : '') + ' data-p="' + (page + 1) + '">下一页</button>';
+      '<button type="button" data-p="1"' + (page <= 1 ? ' disabled' : '') + '>首页</button>' +
+      '<button type="button" data-p="' + (page - 1) + '"' + (page <= 1 ? ' disabled' : '') + '>上一页</button>' +
+      '<span class="info">' + info + '</span>' +
+      '<button type="button" data-p="' + (page + 1) + '"' + (page >= pages ? ' disabled' : '') + '>下一页</button>' +
+      '<button type="button" data-p="' + pages + '"' + (page >= pages ? ' disabled' : '') + '>末页</button>';
     Array.prototype.forEach.call(el.querySelectorAll('button'), function (b) {
-      b.addEventListener('click', function () { go(parseInt(b.getAttribute('data-p'), 10)); });
+      b.addEventListener('click', function () {
+        var p = parseInt(b.getAttribute('data-p'), 10);
+        if (!p || p === page) return;
+        go(p);
+        scrollToTable(el);
+      });
     });
   }
 
   function renderSchools() {
     var q = state.sQ.trim().toLowerCase();
     var list = state.schools.filter(function (s) { return !q || s[0].toLowerCase().indexOf(q) !== -1; });
+    var key = state.sSort, sign = state.sDir < 0 ? -1 : 1;
+    list = list.slice().sort(function (a, b) {
+      var r;
+      if (key === 'teams') r = b[2] - a[2] || b[1] - a[1];
+      else if (key === 'best') {
+        var av = a[3] == null ? 1e9 : a[3], bv = b[3] == null ? 1e9 : b[3];
+        r = av - bv || b[1] - a[1];
+      } else r = b[1] - a[1] || b[2] - a[2];
+      return r * sign;
+    });
     var pages = Math.max(1, Math.ceil(list.length / PAGE));
     if (state.sPage > pages) state.sPage = pages;
     var slice = list.slice((state.sPage - 1) * PAGE, state.sPage * PAGE);
     $('tbl-schools').tBodies[0].innerHTML = slice.map(function (s) {
-      return '<tr data-school="' + esc(s[0]) + '">' +
+      return '<tr tabindex="0" data-school="' + esc(s[0]) + '">' +
         '<td class="school" data-label="学校">' + esc(s[0]) + '</td>' +
         '<td class="num" data-label="出场次数">' + s[1] + '</td>' +
         '<td class="num" data-label="队伍数">' + s[2] + '</td>' +
         '<td class="num" data-label="最佳名次">' + (s[3] == null ? '—' : s[3]) + '</td></tr>';
-    }).join('') || '<tr><td colspan="4" style="text-align:center;color:#8b93a3">没有匹配的学校</td></tr>';
-    renderPager($('s-pager'), state.sPage, pages, function (p) { state.sPage = p; renderSchools(); });
+    }).join('') || '<tr><td colspan="4" class="empty">没有匹配的学校</td></tr>';
+    renderPager($('s-pager'), state.sPage, pages, function (p) { state.sPage = p; renderSchools(); }, list.length);
+    syncSortHeaders($('tbl-schools'), state.sSort, state.sDir);
+    syncHash();
   }
 
   // 队伍生涯按学校分片：点开某支队伍/某所学校只需加载一个分片（约 180KB），
@@ -555,7 +774,7 @@
   function ensureCareers() {
     if (careerList) return Promise.resolve();
     $('tbl-careers').tBodies[0].innerHTML =
-      '<tr><td colspan="6" style="text-align:center;color:#8b93a3">正在加载队伍生涯数据…</td></tr>';
+      '<tr><td colspan="6" class="empty">正在加载队伍生涯数据…</td></tr>';
     var ids = [];
     for (var i = 0; i < CAREER_SHARDS; i++) ids.push(i);
     return loadPool(ids, ensureCareerShard, 6).then(function () {
@@ -589,15 +808,16 @@
         var ct = state.contests[h[0]];
         return esc(ct.season + ' ' + ct.name) + ' · #' + h[1] + ' · ' + h[2] + '题';
       }).join('<br>');
-      return '<tr data-school="' + esc(c[0]) + '" data-team="' + esc(c[1]) + '">' +
+      return '<tr tabindex="0" data-school="' + esc(c[0]) + '" data-team="' + esc(c[1]) + '">' +
         '<td data-label="学校" class="school">' + esc(c[0]) + '</td>' +
         '<td data-label="队名">' + esc(c[1]) + '</td>' +
         '<td data-label="参赛次数" class="num">' + c[2] + '</td>' +
         '<td data-label="最佳名次" class="num">' + c[3] + '</td>' +
         '<td data-label="累计过题" class="num">' + c[4] + '</td>' +
         '<td data-label="战绩" class="members">' + hist + '</td></tr>';
-    }).join('') || '<tr><td colspan="6" style="text-align:center;color:#8b93a3">没有匹配的队伍</td></tr>';
-    renderPager($('c-pager'), state.cPage, pages, function (p) { state.cPage = p; renderCareers(); });
+    }).join('') || '<tr><td colspan="6" class="empty">没有匹配的队伍</td></tr>';
+    renderPager($('c-pager'), state.cPage, pages, function (p) { state.cPage = p; renderCareers(); }, list.length);
+    syncHash();
   }
 
   var CAREER_HEAD = '<tr><th>日期</th><th>赛事</th><th class="num">名次</th><th class="num">过题</th><th class="num">罚时</th></tr>';
@@ -605,11 +825,15 @@
   var SCHOOL_HEAD = '<tr><th>日期</th><th>赛事</th><th>队名</th><th class="num">名次</th><th class="num">过题</th><th class="num">罚时</th></tr>';
 
   function showModal(title, sub, head, body) {
+    var m = $('modal');
+    if (m && m.hidden) lastFocus = document.activeElement;
     $('modal-title').textContent = title;
     $('modal-sub').textContent = sub;
     $('modal-head').innerHTML = head;
     $('tbl-modal').tBodies[0].innerHTML = body;
-    $('modal').hidden = false;
+    if (m) m.hidden = false;
+    var btn = $('modal-close');
+    if (btn && btn.focus) { try { btn.focus(); } catch (e) {} }
   }
 
   function renderCareer(c) {
@@ -631,7 +855,7 @@
 
     // 只取该队所在的那一个分片，不下载全部生涯数据
     showModal(team, school + ' · 正在加载该队生涯数据 …', CAREER_HEAD,
-      '<tr><td colspan="5" style="text-align:center;color:#8b93a3">加载中…</td></tr>');
+      '<tr><td colspan="5" class="empty">加载中…</td></tr>');
     ensureCareerShard(careerShardOf(school)).then(function () {
       var found = careerOf(school, team);
       if (!found) {
@@ -643,7 +867,7 @@
   }
 
   function openSchool(name) {
-    var placeholder = '<tr><td colspan="6" style="text-align:center;color:#8b93a3">正在加载该校历年战绩…</td></tr>';
+    var placeholder = '<tr><td colspan="6" class="empty">正在加载该校历年战绩…</td></tr>';
     showModal(name, '正在加载该校生涯数据 …', SCHOOL_HEAD, placeholder);
 
     ensureCareerShard(careerShardOf(name)).then(function () {
@@ -738,7 +962,7 @@
       });
 
       if (!results.length) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#8b93a3">' +
+        tbody.innerHTML = '<tr><td colspan="6" class="empty">' +
           '没有找到以「' + esc(q) + '」开头的选手</td></tr>';
         $('p-meta').textContent = '未找到匹配选手。提示：从姓氏开始输入，如「张三」。';
         return;
@@ -755,7 +979,7 @@
       tbody.innerHTML = top.map(function (r, i) {
         var teams = [];
         r.hist.forEach(function (h) { if (teams.indexOf(h[3]) === -1) teams.push(h[3]); });
-        return '<tr data-p="' + i + '">' +
+        return '<tr tabindex="0" data-p="' + i + '">' +
           '<td data-label="姓名" class="school">' + esc(r.name) + '</td>' +
           '<td data-label="学校">' + esc(r.school) + '</td>' +
           '<td data-label="参赛次数" class="num">' + r.hist.length + '</td>' +
@@ -768,6 +992,7 @@
       $('p-meta').textContent = '「' + q + '」共 ' + results.length + ' 条选手记录' +
         (conflicts ? '（其中 ' + conflicts + ' 条姓名重复，已按学校区分）' : '') +
         (results.length > 100 ? ' · 仅显示前 100 条' : '');
+      syncHash();
     }).catch(showError);
   }
 
@@ -840,7 +1065,7 @@
     $('tbl-women').tBodies[0].innerHTML = slice.map(function (i) {
       var r = state.rows[i], c = state.contests[r[0]];
       var cls = r[1] === 1 ? 'rank-1' : r[1] === 2 ? 'rank-2' : r[1] === 3 ? 'rank-3' : '';
-      return '<tr data-w="' + i + '">' +
+      return '<tr tabindex="0" data-w="' + i + '">' +
         '<td data-label="名次" class="num ' + cls + '">' + r[1] + '</td>' +
         '<td data-label="奖牌">' + medalCell(c, r) + '</td>' +
         '<td data-label="日期">' + esc(fmtDate(contestTs(c))) + '</td>' +
@@ -851,24 +1076,25 @@
         '<td data-label="过题" class="num">' + r[2] + '</td>' +
         '<td data-label="罚时" class="num">' + r[3] + '</td>' +
         '</tr>';
-    }).join('') || '<tr><td colspan="9" style="text-align:center;color:#8b93a3">没有匹配的记录</td></tr>';
+    }).join('') || '<tr><td colspan="9" class="empty">没有匹配的记录</td></tr>';
 
     $('women-meta').textContent = '共 ' + womenContests().length + ' 场女生赛 · 当前 ' +
       total.toLocaleString() + ' 条记录';
-    renderPager($('w-pager'), state.wPage, pages, function (p) { state.wPage = p; renderWomen(); });
+    renderPager($('w-pager'), state.wPage, pages, function (p) { state.wPage = p; renderWomen(); }, total);
+    syncHash();
   }
 
   function bind() {
-    document.querySelectorAll('.tab').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        document.querySelectorAll('.tab').forEach(function (b) { b.classList.remove('active'); });
-        document.querySelectorAll('.panel').forEach(function (p) { p.classList.remove('active'); });
-        btn.classList.add('active');
-        var panel = $('panel-' + btn.dataset.tab);
-        if (panel) panel.classList.add('active');
-        if (btn.dataset.tab === 'careers') ensureCareers().catch(showError);
-        if (btn.dataset.tab === 'schools') renderSchools();
-        if (btn.dataset.tab === 'women') ensureWomenLoaded().then(renderWomen).catch(showError);
+    var tabBtns = Array.prototype.slice.call(document.querySelectorAll('.tab'));
+    tabBtns.forEach(function (btn, i) {
+      btn.addEventListener('click', function () { activateTab(btn.dataset.tab); });
+      btn.addEventListener('keydown', function (e) {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        e.preventDefault();
+        var next = tabBtns[(i + (e.key === 'ArrowRight' ? 1 : tabBtns.length - 1)) % tabBtns.length];
+        if (!next) return;
+        next.focus();
+        activateTab(next.dataset.tab);
       });
     });
 
@@ -894,7 +1120,7 @@
         applyRows();
       }, 160);
     });
-    on('f-sort', 'change', function (e) { state.sort = e.target.value; applyRows(); });
+    on('f-sort', 'change', function (e) { state.sort = e.target.value; state.sortDir = 1; applyRows(); });
 
     on('w-contest', 'change', function (e) {
       state.wContest = e.target.value;
@@ -946,6 +1172,55 @@
       var tr = e.target.closest('tr');
       if (!tr || !tr.dataset.school) return;
       openSchool(tr.dataset.school);
+    });
+
+    // 表头排序（点击或 Enter/空格），与排序下拉互相同步
+    function bindSortHeaders(tableId, handler) {
+      var table = $(tableId);
+      if (!table || !table.tHead) return;
+      Array.prototype.forEach.call(table.tHead.querySelectorAll('th[data-sort]'), function (th) {
+        function fire(e) {
+          if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
+          handler(th.getAttribute('data-sort'));
+        }
+        th.addEventListener('click', fire);
+        th.addEventListener('keydown', fire);
+      });
+    }
+    bindSortHeaders('tbl-rows', sortRowsBy);
+    bindSortHeaders('tbl-schools', sortSchoolsBy);
+
+    // 行可以用键盘打开（Enter / 空格），和鼠标点击等价
+    function onRowKey(handler) {
+      return function (e) {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        var tr = e.target.closest ? e.target.closest('tr') : null;
+        if (!tr) return;
+        e.preventDefault();
+        handler(tr);
+      };
+    }
+    onBody('tbl-rows', 'keydown', onRowKey(function (tr) {
+      if (tr.dataset.i === undefined || tr.dataset.i === '') return;
+      var r = state.rows[+tr.dataset.i];
+      if (r) openCareer(schoolName(r), r[5]);
+    }));
+    onBody('tbl-schools', 'keydown', onRowKey(function (tr) {
+      if (tr.dataset.school) openSchool(tr.dataset.school);
+    }));
+    onBody('tbl-careers', 'keydown', onRowKey(function (tr) {
+      if (tr.dataset.school) openCareer(tr.dataset.school, tr.dataset.team);
+    }));
+    onBody('tbl-people', 'keydown', onRowKey(function (tr) {
+      if (tr.dataset.p === undefined || tr.dataset.p === '') return;
+      var person = state.pResults && state.pResults[+tr.dataset.p];
+      if (person) openPerson(person);
+    }));
+
+    window.addEventListener('hashchange', function () {
+      if (applyingHash) return;
+      restoreFromHash();
     });
 
     on('modal-close', 'click', function () { hideModal(); });
