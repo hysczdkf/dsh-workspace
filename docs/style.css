@@ -79,6 +79,15 @@ tbody tr:hover { background: #1a2029; cursor: pointer; }
 .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: #23304a; color: #8fb4ff; margin-left: 6px; }
 .tag-women { background: #3a2436; color: #ff9ecb; }
 
+.medal {
+  display: inline-block; min-width: 20px; height: 20px; line-height: 20px;
+  padding: 0 5px; border-radius: 10px; font-size: 11px; font-weight: 700;
+  text-align: center; letter-spacing: .5px;
+}
+.medal-gold { background: #f0c05a; color: #3a2a00; }
+.medal-silver { background: #c8d0dc; color: #22262e; }
+.medal-bronze { background: #c98a5b; color: #2a1607; }
+
 .filters .chk { flex-direction: row; align-items: center; gap: 6px; color: var(--text); font-size: 13px; padding-bottom: 8px; }
 .filters .chk input { width: auto; }
 

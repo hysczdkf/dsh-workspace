@@ -279,6 +279,29 @@
     return d.getUTCFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
   }
 
+  // 奖牌取自上游 config.medal（official 分组的累计名次），只有正式队才有
+  function medalOf(c, row) {
+    var m = c && c.medal;
+    if (!m || !m[0] || row[7] !== 1) return '';
+    if (row[1] <= m[0]) return 'gold';
+    if (m[1] && row[1] <= m[1]) return 'silver';
+    if (m[2] && row[1] <= m[2]) return 'bronze';
+    return '';
+  }
+
+  function medalCell(c, row) {
+    var m = medalOf(c, row);
+    if (!m) return '';
+    var label = { gold: '金', silver: '银', bronze: '铜' }[m];
+    return '<span class="medal medal-' + m + '">' + label + '</span>';
+  }
+
+  function medalNote(c) {
+    if (!c || !c.medal || !c.medal[0]) return '';
+    var m = c.medal;
+    return '奖牌 金' + m[0] + ' / 银' + (m[1] || '—') + ' / 铜' + (m[2] || '—');
+  }
+
   // 赛事下拉：先分 ICPC / CCPC，组内按比赛时间倒序（最近的在最上面）
   function fillContestFilter(seasonKey) {
     var sel = $('f-contest');
@@ -325,11 +348,14 @@
     var contest = state.contest;
     var idx = [];
 
+    var global = terms.length > 0;      // 有搜索词就跨全部赛季（含女生赛）查
     for (var i = 0; i < state.rows.length; i++) {
       var row = state.rows[i];
-      // 女生赛页会额外载入其他赛季的行，这里必须按当前赛季过滤
-      if (state.season !== 'all' && state.contests[row[0]].key !== state.season) continue;
-      if (contest !== 'all' && String(row[0]) !== contest) continue;
+      if (!global) {
+        // 女生赛页会额外载入其他赛季的行，这里必须按当前赛季过滤
+        if (state.season !== 'all' && state.contests[row[0]].key !== state.season) continue;
+        if (contest !== 'all' && String(row[0]) !== contest) continue;
+      }
       if (terms.length) {
         var hay = rowHaystack(row), ok = true;
         for (var t = 0; t < terms.length; t++) {
@@ -372,6 +398,7 @@
       if (!c) { el.hidden = true; return; }
       var stat = [fmtDate(contestTs(c)), c.teams + ' 支队伍', c.problems + ' 题',
         c.group === 'ccpc' ? 'CCPC' : 'ICPC'].concat(c.women ? ['女生专场'] : []);
+      if (medalNote(c)) stat.push(medalNote(c));
       el.innerHTML = '<b>' + esc(c.name) + '</b><span>' + esc(stat.join(' · ')) + '</span>';
       el.hidden = false;
       return;
@@ -405,7 +432,8 @@
       var wtag = c.women ? '<span class="tag tag-women">女生赛</span>' : '';
       return '<tr data-i="' + i + '">' +
         '<td data-label="名次" class="num ' + cls + '">' + r[1] + '</td>' +
-        '<td data-label="赛季">' + esc(c.season) + '</td>' +
+        '<td data-label="奖牌">' + medalCell(c, r) + '</td>' +
+        '<td data-label="日期">' + esc(fmtDate(contestTs(c))) + '</td>' +
         '<td data-label="赛事" title="' + esc(c.name) + '">' + esc(displayName(c)) + wtag + '</td>' +
         '<td data-label="学校" class="school">' + esc(schoolName(r)) + '</td>' +
         '<td data-label="队名">' + esc(r[5]) + tag + '</td>' +
@@ -416,12 +444,16 @@
     }).join('');
 
     $('tbl-rows').tBodies[0].innerHTML = html ||
-      '<tr><td colspan="8" style="text-align:center;color:#8b93a3">没有匹配的记录</td></tr>';
+      '<tr><td colspan="9" style="text-align:center;color:#8b93a3">没有匹配的记录</td></tr>';
 
     var label = state.season === 'all' ? '全部赛季' :
       (state.seasons.find(function (s) { return s.key === state.season; }) || {}).label || '';
     var cname = state.contest === 'all' ? '' : ((state.contests[+state.contest] || {}).name || '');
-    note('已载入 ' + label + (cname ? ' · ' + cname : '') + ' · 共 ' + total.toLocaleString() + ' 条记录');
+    if (state.q.trim()) {
+      note('搜索「' + state.q.trim() + '」· 全部赛季（含女生赛）· 共 ' + total.toLocaleString() + ' 条记录');
+    } else {
+      note('已载入 ' + label + (cname ? ' · ' + cname : '') + ' · 共 ' + total.toLocaleString() + ' 条记录');
+    }
     renderIntro();
     renderPager($('pager'), state.page, pages, function (p) { state.page = p; renderRows(); });
   }
@@ -501,9 +533,9 @@
     renderPager($('c-pager'), state.cPage, pages, function (p) { state.cPage = p; renderCareers(); });
   }
 
-  var CAREER_HEAD = '<tr><th>赛季</th><th>赛事</th><th class="num">名次</th><th class="num">过题</th><th class="num">罚时</th></tr>';
-  var PEOPLE_HEAD = '<tr><th>赛季</th><th>赛事</th><th>队伍</th><th class="num">名次</th><th class="num">过题</th></tr>';
-  var SCHOOL_HEAD = '<tr><th>赛季</th><th>赛事</th><th>队名</th><th class="num">名次</th><th class="num">过题</th><th class="num">罚时</th></tr>';
+  var CAREER_HEAD = '<tr><th>日期</th><th>赛事</th><th class="num">名次</th><th class="num">过题</th><th class="num">罚时</th></tr>';
+  var PEOPLE_HEAD = '<tr><th>日期</th><th>赛事</th><th>队伍</th><th class="num">名次</th><th class="num">过题</th></tr>';
+  var SCHOOL_HEAD = '<tr><th>日期</th><th>赛事</th><th>队名</th><th class="num">名次</th><th class="num">过题</th><th class="num">罚时</th></tr>';
 
   function showModal(title, sub, head, body) {
     $('modal-title').textContent = title;
@@ -522,7 +554,7 @@
     var body = c[5].slice().sort(function (a, b) { return b[0] - a[0]; })
       .map(function (h) {
         var ct = state.contests[h[0]];
-        return '<tr><td>' + esc(ct.season) + '</td><td title="' + esc(ct.name) + '">' + esc(displayName(ct)) +
+        return '<tr><td>' + esc(fmtDate(contestTs(ct))) + '</td><td title="' + esc(ct.name) + '">' + esc(displayName(ct)) +
           (ct.women ? '<span class="tag tag-women">女生赛</span>' : '') + '</td>' +
           '<td class="num">' + h[1] + '</td><td class="num">' + h[2] + '</td>' +
           '<td class="num">' + h[3] + '</td></tr>';
@@ -568,7 +600,7 @@
       var body = entries.map(function (e) {
         var ct = state.contests[e.cidx];
         var cls = e.rank === 1 ? ' rank-1' : e.rank === 2 ? ' rank-2' : e.rank === 3 ? ' rank-3' : '';
-        return '<tr data-label="战绩"><td data-label="赛季">' + esc(ct.season) + '</td>' +
+        return '<tr data-label="战绩"><td data-label="日期">' + esc(fmtDate(contestTs(ct))) + '</td>' +
           '<td data-label="赛事" title="' + esc(ct.name) + '">' + esc(displayName(ct)) +
           (ct.women ? '<span class="tag tag-women">女生赛</span>' : '') + '</td>' +
           '<td data-label="队名">' + esc(e.team) + '</td>' +
@@ -663,7 +695,7 @@
     var body = r.hist.slice().sort(function (a, b) { return b[0] - a[0]; })
       .map(function (h) {
         var ct = state.contests[h[0]];
-        return '<tr><td>' + esc(ct.season) + '</td><td title="' + esc(ct.name) + '">' + esc(displayName(ct)) +
+        return '<tr><td>' + esc(fmtDate(contestTs(ct))) + '</td><td title="' + esc(ct.name) + '">' + esc(displayName(ct)) +
           (ct.women ? '<span class="tag tag-women">女生赛</span>' : '') + '</td>' +
           '<td>' + esc(h[3]) + '</td>' +
           '<td class="num">' + h[1] + '</td><td class="num">' + h[2] + '</td></tr>';
@@ -730,7 +762,8 @@
       var cls = r[1] === 1 ? 'rank-1' : r[1] === 2 ? 'rank-2' : r[1] === 3 ? 'rank-3' : '';
       return '<tr data-w="' + i + '">' +
         '<td data-label="名次" class="num ' + cls + '">' + r[1] + '</td>' +
-        '<td data-label="赛季">' + esc(c.season) + '</td>' +
+        '<td data-label="奖牌">' + medalCell(c, r) + '</td>' +
+        '<td data-label="日期">' + esc(fmtDate(contestTs(c))) + '</td>' +
         '<td data-label="赛事" title="' + esc(c.name) + '">' + esc(displayName(c)) + '</td>' +
         '<td data-label="学校" class="school">' + esc(schoolName(r)) + '</td>' +
         '<td data-label="队名">' + esc(r[5]) + (r[7] ? '' : '<span class="tag">非正式</span>') + '</td>' +
@@ -738,7 +771,7 @@
         '<td data-label="过题" class="num">' + r[2] + '</td>' +
         '<td data-label="罚时" class="num">' + r[3] + '</td>' +
         '</tr>';
-    }).join('') || '<tr><td colspan="8" style="text-align:center;color:#8b93a3">没有匹配的记录</td></tr>';
+    }).join('') || '<tr><td colspan="9" style="text-align:center;color:#8b93a3">没有匹配的记录</td></tr>';
 
     $('women-meta').textContent = '共 ' + womenContests().length + ' 场女生赛 · 当前 ' +
       total.toLocaleString() + ' 条记录';
@@ -771,7 +804,15 @@
     var qt;
     on('f-q', 'input', function (e) {
       clearTimeout(qt);
-      qt = setTimeout(function () { state.q = e.target.value; applyRows(); }, 160);
+      qt = setTimeout(function () {
+        state.q = e.target.value;
+        if (state.q.trim() && state.seasons.some(function (s) { return !state.loaded[s.key]; })) {
+          note('正在加载全部赛季，以便跨赛季搜索 …');
+          loadAllSeasons().then(applyRows).catch(showError);
+          return;
+        }
+        applyRows();
+      }, 160);
     });
     on('f-sort', 'change', function (e) { state.sort = e.target.value; applyRows(); });
 

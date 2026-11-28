@@ -96,6 +96,27 @@ def season_year(group, season, parsed):
     return 0
 
 
+def parse_medal(config):
+    """上游 config.medal 给出各档奖牌的累计名次（如 金30 银60 铜90）。
+
+    也可能只有 unofficial/其它分组，取 official 优先。
+    """
+    medal = config.get("medal")
+    if isinstance(medal, dict):
+        medal = medal.get("official") or medal.get("all")
+    if isinstance(medal, dict):
+        try:
+            return [int(medal.get("gold", 0)), int(medal.get("silver", 0)), int(medal.get("bronze", 0))]
+        except (TypeError, ValueError):
+            return None
+    if isinstance(medal, (list, tuple)) and len(medal) >= 3:
+        try:
+            return [int(medal[0]), int(medal[1]), int(medal[2])]
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
 def looks_placeholder(date):
     """上游部分赛站缺开始时间，用 9 月 1 日占位。"""
     if not date:
@@ -163,6 +184,8 @@ def main():
             "date": entry["date"],
             "problems": entry["problems"],
             "teams": len(entry["scored"]),
+            "official": sum(1 for x in entry["scored"] if x["official"]),
+            "medal": entry["medal"],
             "women": entry["women"],
         })
 
@@ -284,6 +307,7 @@ def main():
                     "date": config.get("start_time") or 0,
                     "problems": len(problems),
                     "women": "girl" in contest.lower(),
+                    "medal": parse_medal(config),
                 }
                 entry["sig"] = contest_signature(entry)
                 parsed.append(entry)
