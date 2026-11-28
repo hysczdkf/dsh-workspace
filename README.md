@@ -40,7 +40,7 @@ docs/
   style.css
   app.js             纯原生 JS，无构建步骤、无依赖
   data/              index.json（索引）+ rows-<赛季>.json（按季懒加载）
-                      careers.json（点开「队伍生涯」才下载）
+                      careers-00..15.json（队伍生涯按学校分片，点开队伍/学校只取 1 片）
                       people-00..15.json（选手姓名分片，检索时才下载对应分片）
 raw/                 原始数据缓存（不入库，约 90 MB）
 ```

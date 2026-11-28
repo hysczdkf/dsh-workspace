@@ -498,27 +498,54 @@
     renderPager($('s-pager'), state.sPage, pages, function (p) { state.sPage = p; renderSchools(); });
   }
 
+  // 队伍生涯按学校分片：点开某支队伍/某所学校只需加载一个分片（约 180KB），
+  // 而不是整份 careers.json（约 2.9MB）。哈希算法与 build_dataset.stable_hash 一致。
+  var CAREER_SHARDS = 16;
+  var careerShards = Object.create(null);
+  var careerList = null;
+
+  function careerShardOf(school) {
+    var h = 0;
+    for (var i = 0; i < school.length; i++) h = (h * 31 + school.charCodeAt(i)) >>> 0;
+    return h % CAREER_SHARDS;
+  }
+
+  function ensureCareerShard(idx) {
+    if (careerShards[idx]) return Promise.resolve(careerShards[idx]);
+    return getJson(dataUrl('data/careers-' + ('0' + idx).slice(-2) + '.json')).then(function (list) {
+      careerShards[idx] = list;
+      for (var i = 0; i < list.length; i++) {
+        careerMap.set(list[i][0] + '\u0000' + list[i][1], list[i]);
+      }
+      return list;
+    });
+  }
+
+  function careerOf(school, team) {
+    return careerMap.get(school + '\u0000' + team) || null;
+  }
+
   function ensureCareers() {
-    if (state.careers) return Promise.resolve();
+    if (careerList) return Promise.resolve();
     $('tbl-careers').tBodies[0].innerHTML =
-      '<tr><td colspan="6" style="text-align:center;color:#8b93a3">正在加载队伍生涯数据（约 2 MB）…</td></tr>';
-    return getJson(dataUrl('data/careers.json')).then(function (list) {
-      state.careers = list;
-      list.forEach(function (c) {
-        careerMap.set(c[0] + '\u0000' + c[1], c);
-        if (c[2] > 1) state.bestTeam = c;
-      });
-      var teams = list.length;
-      list.forEach(function (c) { });
-      $('st-teams').textContent = teams.toLocaleString();
+      '<tr><td colspan="6" style="text-align:center;color:#8b93a3">正在加载队伍生涯数据…</td></tr>';
+    var jobs = [];
+    for (var i = 0; i < CAREER_SHARDS; i++) jobs.push(ensureCareerShard(i));
+    return Promise.all(jobs).then(function () {
+      careerList = [];
+      for (var i = 0; i < CAREER_SHARDS; i++) {
+        var part = careerShards[i] || [];
+        for (var j = 0; j < part.length; j++) careerList.push(part[j]);
+      }
+      $('st-teams').textContent = careerList.length.toLocaleString();
       renderCareers();
     });
   }
 
   function renderCareers() {
-    if (!state.careers) return;
+    if (!careerList) return;
     var q = state.cQ.trim().toLowerCase();
-    var list = state.careers.filter(function (c) {
+    var list = careerList.filter(function (c) {
       return !q || (c[0] + ' ' + c[1]).toLowerCase().indexOf(q) !== -1;
     });
     var sort = state.cSort;
@@ -558,12 +585,7 @@
     $('modal').hidden = false;
   }
 
-  function openCareer(school, team) {
-    var c = careerMap.get(school + '\u0000' + team);
-    if (!c) {
-      showModal(team, school + ' · 生涯数据尚未加载，请切换到「队伍生涯」标签载入后再试', CAREER_HEAD, '');
-      return;
-    }
+  function renderCareer(c) {
     var body = c[5].slice().sort(function (a, b) { return b[0] - a[0]; })
       .map(function (h) {
         var ct = state.contests[h[0]];
@@ -572,16 +594,34 @@
           '<td class="num">' + h[1] + '</td><td class="num">' + h[2] + '</td>' +
           '<td class="num">' + h[3] + '</td></tr>';
       }).join('');
-    showModal(team, school + ' · 参赛 ' + c[2] + ' 次 · 最佳名次 ' + c[3] + ' · 累计过题 ' + c[4],
+    showModal(c[1], c[0] + ' · 参赛 ' + c[2] + ' 次 · 最佳名次 ' + c[3] + ' · 累计过题 ' + c[4],
       CAREER_HEAD, body);
+  }
+
+  function openCareer(school, team) {
+    var c = careerOf(school, team);
+    if (c) { renderCareer(c); return; }
+
+    // 只取该队所在的那一个分片，不下载全部生涯数据
+    showModal(team, school + ' · 正在加载该队生涯数据 …', CAREER_HEAD,
+      '<tr><td colspan="5" style="text-align:center;color:#8b93a3">加载中…</td></tr>');
+    ensureCareerShard(careerShardOf(school)).then(function () {
+      var found = careerOf(school, team);
+      if (!found) {
+        showModal(team, school + ' · 没有找到这支队名的生涯记录', CAREER_HEAD, '');
+        return;
+      }
+      renderCareer(found);
+    }).catch(showError);
   }
 
   function openSchool(name) {
     var placeholder = '<tr><td colspan="6" style="text-align:center;color:#8b93a3">正在加载该校历年战绩…</td></tr>';
-    showModal(name, '正在加载队伍生涯数据（约 2 MB）…', SCHOOL_HEAD, placeholder);
+    showModal(name, '正在加载该校生涯数据 …', SCHOOL_HEAD, placeholder);
 
-    ensureCareers().then(function () {
-      var teams = state.careers.filter(function (c) { return c[0] === name; });
+    ensureCareerShard(careerShardOf(name)).then(function () {
+      var shard = careerShards[careerShardOf(name)] || [];
+      var teams = shard.filter(function (c) { return c[0] === name; });
       if (!teams.length) {
         showModal(name, '该学校暂无参赛记录', SCHOOL_HEAD, '');
         return;

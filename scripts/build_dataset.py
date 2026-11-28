@@ -4,7 +4,7 @@ Input : raw/data/<group>/<season>/<contest>/{config,team,run,organizations}.json
 Output:
   docs/data/index.json          比赛列表、学校汇总、赛季索引
   docs/data/rows-<season>.json  该赛季的全部参赛记录（学校用索引引用）
-  docs/data/careers.json        队伍生涯（按需加载）
+  docs/data/careers-<shard>.json 队伍生涯（按学校分片，点开队伍时才加载对应分片）
 
 Ranking follows ICPC rules: solved desc, penalty asc.
 Penalty per solved problem = minutes to first AC + 20 * wrong tries before AC.
@@ -115,6 +115,17 @@ def parse_medal(config):
         except (TypeError, ValueError):
             return None
     return None
+
+
+CAREER_SHARDS = 16
+
+
+def stable_hash(text):
+    """与前端保持一致的 32 位哈希，用来把队伍生涯按学校分片。"""
+    h = 0
+    for ch in text:
+        h = (h * 31 + ord(ch)) & 0xFFFFFFFF
+    return h
 
 
 def looks_placeholder(date):
@@ -452,13 +463,24 @@ def main():
     for name in os.listdir(args.out):
         if name.startswith("rows-") and name.endswith(".json") and name[5:-5] not in season_rows:
             os.remove(os.path.join(args.out, name))
+    legacy_careers = os.path.join(args.out, "careers.json")
+    if os.path.exists(legacy_careers):
+        os.remove(legacy_careers)          # 改成分片存储后不再需要整份文件
     with open(os.path.join(args.out, "index.json"), "w", encoding="utf-8") as f:
         json.dump(index, f, ensure_ascii=False, separators=(",", ":"))
     for key, recs in season_rows.items():
         with open(os.path.join(args.out, "rows-%s.json" % key), "w", encoding="utf-8") as f:
             json.dump(recs, f, ensure_ascii=False, separators=(",", ":"))
-    with open(os.path.join(args.out, "careers.json"), "w", encoding="utf-8") as f:
-        json.dump(careers_out, f, ensure_ascii=False, separators=(",", ":"))
+    # 队伍生涯按学校分片：点开某支队伍 / 某所学校时只需取一个分片
+    career_buckets = defaultdict(list)
+    for item in careers_out:
+        career_buckets[stable_hash(item[0]) % CAREER_SHARDS].append(item)
+    career_files = []
+    for bucket in range(CAREER_SHARDS):
+        fname = "careers-%02d.json" % bucket
+        with open(os.path.join(args.out, fname), "w", encoding="utf-8") as f:
+            json.dump(career_buckets.get(bucket, []), f, ensure_ascii=False, separators=(",", ":"))
+        career_files.append((fname, os.path.getsize(os.path.join(args.out, fname))))
     for bucket, payload in shards.items():
         with open(os.path.join(args.out, "people-%02d.json" % bucket), "w", encoding="utf-8") as f:
             json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
@@ -468,10 +490,14 @@ def main():
              index["counts"]["schools"], index["counts"]["teams"],
              people_count, people_conflicts))
     print("women contests:", index["counts"]["women_contests"])
-    for name in ["index.json", "careers.json"] + ["rows-%s.json" % k for k in season_rows] \
-            + ["people-%02d.json" % b for b in shards]:
-        p = os.path.join(args.out, name)
-        print("  %-26s %7.1f KB" % (name, os.path.getsize(p) / 1024))
+    shown = [("index.json", os.path.getsize(os.path.join(args.out, "index.json")))]
+    shown += career_files
+    shown += [("rows-%s.json" % k, os.path.getsize(os.path.join(args.out, "rows-%s.json" % k)))
+              for k in season_rows]
+    shown += [("people-%02d.json" % b, os.path.getsize(os.path.join(args.out, "people-%02d.json" % b)))
+              for b in shards]
+    for name, size in shown:
+        print("  %-26s %7.1f KB" % (name, size / 1024))
     return 0
 
 
