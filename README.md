@@ -31,8 +31,10 @@ python -m http.server 8000 --directory docs
 scripts/
   fetch_data.py      从 xcpcio/board-data 拉取原始榜单 JSON（带缓存、重试、大小校验）
   stage_targets.py   从 board-data 检出目录里只挑 targets.json 列出的赛站，供 CI 使用
+  import_rankland.py 从 RankLand 导入上游缺失的赛事（2024/2025 CCPC 女生专场）
   build_dataset.py   计算名次/罚时，聚合成前端用的精简数据
   targets.json       要抓取的赛事列表
+  extra/             上游没有、由 import_rankland.py 生成的补充赛事（结构同 raw）
 .github/workflows/
   update-data.yml    每周自动重建数据集并提交（也可手动触发）
 docs/

@@ -162,78 +162,10 @@ def entry_score(item):
     )
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--raw", default=os.path.join(ROOT, "raw"))
-    ap.add_argument("--out", default=os.path.join(ROOT, "docs", "data"))
-    ap.add_argument("--min-teams", type=int, default=8)
-    ap.add_argument("--force", action="store_true",
-                    help="允许比赛场次比现有 index.json 减少超过 10%%（默认拒绝，防上游重构导致数据缩水）")
-    args = ap.parse_args()
-
-    raw_root = args.raw
-    nested = os.path.join(raw_root, "data")
-    if os.path.isdir(nested):
-        raw_root = nested
-
-    contests = []
-    rows = []                       # [cidx, rank, solved, penalty, school_idx, team, members, official]
-    school_index = {}               # name -> idx
-    school_list = []
-    career_hist = defaultdict(list)  # (school, team) -> [[cidx, rank, solved, penalty]]
-    season_rows = defaultdict(list)  # season_key (年份) -> rows
-
-    def emit_contest(group, season, entry, year):
-        """把一场比赛写进 contests / rows / season_rows / career_hist。"""
-        cidx = len(contests)
-        contests.append({
-            "id": "%s/%s/%s" % (group, season, entry["dir"]),
-            "group": group,
-            "season": str(year),
-            "key": str(year),
-            "name": entry["name"],
-            "date": entry["date"],
-            "problems": entry["problems"],
-            "teams": len(entry["scored"]),
-            "official": sum(1 for x in entry["scored"] if x["official"]),
-            "medal": entry["medal"],
-            "women": entry["women"],
-        })
-
-        rank = 0
-        prev = None
-        for pos, item in enumerate(entry["scored"], 1):
-            key = (-item["solved"], item["penalty"])
-            if key != prev:
-                rank = pos
-                prev = key
-            team = item["team"]
-            members = [name_of_person(m) for m in (team.get("members") or [])]
-            members = [m for m in members if m]
-            school = text_of(team.get("organization"))
-            if not school:
-                school = entry["org_map"].get(str(team.get("organization_id")), "")
-            school = clean_school(school)
-            tname = text_of(team.get("name")).strip()
-            if not school or not tname:
-                continue  # 上游缺学校/队名的记录会污染统计，直接丢弃
-
-            si = school_index.get(school)
-            if si is None:
-                si = len(school_list)
-                school_index[school] = si
-                school_list.append([school, 0, set(), None])
-
-            rec = [cidx, rank, item["solved"], item["penalty"],
-                   si, tname, "、".join(members), 1 if item["official"] else 0]
-            rows.append(rec)
-            season_rows[str(year)].append(rec)
-            career_hist[(school, tname)].append([cidx, rank, item["solved"], item["penalty"]])
-
-    pending = []        # 先收集所有赛事，去重后再写入
-
+def scan_tree(root, pending, min_teams):
+    """扫描一个 raw 根目录（data/<group>/<season>/<contest>），把赛事收集进 pending。"""
     for group in ("icpc", "ccpc"):
-        gdir = os.path.join(raw_root, group)
+        gdir = os.path.join(root, group)
         if not os.path.isdir(gdir):
             continue
         for season in sorted(os.listdir(gdir)):
@@ -254,7 +186,7 @@ def main():
                     print("skip %s: %s" % (cdir, exc), file=sys.stderr)
                     continue
 
-                if len(teams) < args.min_teams:
+                if len(teams) < min_teams:
                     continue
                 # 世界总决赛的学校字段上游普遍缺失，且不属于「中国赛区」范围
                 if "world-finals" in contest:
@@ -328,6 +260,93 @@ def main():
             year = season_year(group, season, parsed)
             for entry in parsed:
                 pending.append({"group": group, "season": season, "year": year, "entry": entry})
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--raw", default=os.path.join(ROOT, "raw"))
+    ap.add_argument("--out", default=os.path.join(ROOT, "docs", "data"))
+    ap.add_argument("--min-teams", type=int, default=8)
+    ap.add_argument("--force", action="store_true",
+                    help="允许比赛场次比现有 index.json 减少超过 10%%（默认拒绝，防上游重构导致数据缩水）")
+    ap.add_argument("--extra", default=os.path.join(HERE, "extra"),
+                    help="补充数据目录（上游没有的赛事，如 RankLand 导入的女生赛），结构与 raw 相同")
+    args = ap.parse_args()
+
+    raw_root = args.raw
+    nested = os.path.join(raw_root, "data")
+    if os.path.isdir(nested):
+        raw_root = nested
+
+    contests = []
+    rows = []                       # [cidx, rank, solved, penalty, school_idx, team, members, official]
+    school_index = {}               # name -> idx
+    school_list = []
+    career_hist = defaultdict(list)  # (school, team) -> [[cidx, rank, solved, penalty]]
+    season_rows = defaultdict(list)  # season_key (年份) -> rows
+
+    def emit_contest(group, season, entry, year):
+        """把一场比赛写进 contests / rows / season_rows / career_hist。"""
+        cidx = len(contests)
+        contests.append({
+            "id": "%s/%s/%s" % (group, season, entry["dir"]),
+            "group": group,
+            "season": str(year),
+            "key": str(year),
+            "name": entry["name"],
+            "date": entry["date"],
+            "problems": entry["problems"],
+            "teams": len(entry["scored"]),
+            "official": sum(1 for x in entry["scored"] if x["official"]),
+            "medal": entry["medal"],
+            "women": entry["women"],
+        })
+
+        rank = 0
+        prev = None
+        for pos, item in enumerate(entry["scored"], 1):
+            key = (-item["solved"], item["penalty"])
+            if key != prev:
+                rank = pos
+                prev = key
+            team = item["team"]
+            members = [name_of_person(m) for m in (team.get("members") or [])]
+            members = [m for m in members if m]
+            school = text_of(team.get("organization"))
+            if not school:
+                school = entry["org_map"].get(str(team.get("organization_id")), "")
+            school = clean_school(school)
+            tname = text_of(team.get("name")).strip()
+            if not school or not tname:
+                continue  # 上游缺学校/队名的记录会污染统计，直接丢弃
+
+            si = school_index.get(school)
+            if si is None:
+                si = len(school_list)
+                school_index[school] = si
+                school_list.append([school, 0, set(), None])
+
+            rec = [cidx, rank, item["solved"], item["penalty"],
+                   si, tname, "、".join(members), 1 if item["official"] else 0]
+            rows.append(rec)
+            season_rows[str(year)].append(rec)
+            career_hist[(school, tname)].append([cidx, rank, item["solved"], item["penalty"]])
+
+    pending = []        # 先收集所有赛事，去重后再写入
+
+    roots = [raw_root]
+    extra_root = args.extra
+    if extra_root:
+        nested_extra = os.path.join(extra_root, "data")
+        roots.append(nested_extra if os.path.isdir(nested_extra) else extra_root)
+
+    seen_roots = set()
+    for root in roots:
+        key = os.path.abspath(root)
+        if key in seen_roots or not os.path.isdir(root):
+            continue
+        seen_roots.add(key)
+        scan_tree(root, pending, args.min_teams)
+
 
     # --- 去重：上游把同一场比赛复制到多个目录，且常有「子集版」---
     # 用队伍集合的重合度判定（同一事件有 90% 以上重合即视为重复），
