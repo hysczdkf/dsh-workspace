@@ -2,9 +2,9 @@
 
 把 ICPC 中国区域赛、EC-Final 与 CCPC 的历年参赛队伍汇总成一个可检索的静态网页：**学校、队名、队员、过题数、罚时、名次**，支持按赛季/赛事筛选、关键词搜索，以及单支队伍的生涯回看。
 
-当前收录 **183 场比赛、56,267 条参赛记录、2,118 所学校、33,121 名选手**（ICPC 127 场 + CCPC 56 场，含 4 场 CCPC 女生专场，2009–2026 共 18 个赛季）。
+当前收录 **187 场比赛、56,896 条参赛记录、2,120 所学校、33,495 名选手**（ICPC 127 场 + CCPC 60 场，含 **6 届 CCPC 女生专场**与 6 届 CCPC 总决赛，2009–2026 共 18 个赛季）。
 
-数据来自 [xcpcio/board-data](https://github.com/xcpcio/board-data)（MIT）。
+数据来自 [xcpcio/board-data](https://github.com/xcpcio/board-data)（MIT），上游缺失的赛事由 [RankLand](https://rl.algoux.cn) 补齐，见 [scripts/import_rankland.py](scripts/import_rankland.py)。
 
 ## 在线页面
 
@@ -93,6 +93,8 @@ python -m http.server 8000 --directory docs
 - **学校名**：新赛站存放在独立的 `organizations.json`，用 `organization_id` 关联；缺失学校或队名的记录会被丢弃（约 0.1%）。
 - **非正式队伍**（打星、企业队等）保留并标注「非正式」。
 - **赛事名**：页面统一显示短名（如 `ICPC 51st 沈阳`、`CCPC 12th 女生专场`），由前端从上游全名里解析届次/类型/城市得到；全名保留在悬停提示与「赛事简介」卡片里。
+- **补充数据**：上游 `xcpcio/board-data` 缺 CCPC 2024/2025 女生专场（10th/11th）与这两届总决赛，也完全没有 CCPC 2018/2019 赛季。其中前四场已由 `scripts/import_rankland.py` 从 RankLand 导入到 `scripts/extra/`（转换后重算罚时与 RankLand 逐队一致），CCPC 2018/2019 因上游与 RankLand 的旧版数据格式差异暂未收录。
+- **奖牌数据差异**：2021、2023 两届的奖牌线与 RankLand 的计算值略有出入（如 2021 上游 26/52/78 vs RankLand 26/53/76），页面保留上游官方配置。
 - **重复赛事**：上游把部分比赛复制到了多个目录（例如 41st 与 42nd 各存一份、`ccniit_onsite` 与 `ccniit_onsite000`），还有「子集版」（268 队的邀请赛被 471 队的合并榜单完整包含）。构建时按队伍集合重合度 **≥90% 判为同一场**，只保留队伍最全的一份，避免重复计数。
 - **奖牌**：优先取上游 `config.medal`（`official` 分组的累计名次，如金 30 / 银 60 / 铜 90），只有正式队伍显示；早期赛站缺该字段时按正式队 **10% / 20% / 30%** 估算（徽章为虚线描边，与官方数据区分）。
 - **日期**：表格里的「日期」是该场开始时间（UTC+8 展示为 YYYY-MM-DD）；上游缺时间时可能显示占位日期。
