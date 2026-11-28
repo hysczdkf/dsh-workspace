@@ -10,10 +10,8 @@
     allLoading: null, allDone: false,
     cat: 'contests',
     view: 'results',
-    // 成绩
-    season: null, contest: 'all', women: false, sort: 'rank', page: 1, prevSeason: null,
-    // 搜索
-    q: '', qSort: 'time', qPage: 1,
+    // 成绩（含关键词跨赛季搜索）
+    season: null, contest: 'all', women: false, sort: 'rank', page: 1, prevSeason: null, q: '',
     // 排行榜
     sQ: '', sSort: 'medal',
     pQ: '', pSort: 'medal', pCurrent: [],
@@ -22,7 +20,7 @@
   };
 
   var SUBNAV = {
-    contests: [['results', '成绩'], ['search', '搜索']],
+    contests: [['results', '成绩']],
     rank: [['schools', '学校'], ['people', '个人']]
   };
 
@@ -389,13 +387,14 @@
   }
 
   function renderResults() {
-    var idx = sortRowIdx(filteredRows(), state.sort);
+    var searching = !!state.q.trim();
+    var idx = sortRowIdx(searching ? searchIdx() : filteredRows(), state.sort);
     var total = idx.length;
     var pages = Math.max(1, Math.ceil(total / PAGE));
     if (state.page > pages) state.page = pages;
 
-    // 女生赛只是一个筛选（6 场、几百行），不分页
-    var showAll = state.women;
+    // 女生赛只是一个筛选（6 场、几百行），不分页；搜索命中的记录可能很多，仍分页
+    var showAll = state.women && !searching;
     var slice = showAll ? idx : idx.slice((state.page - 1) * PAGE, state.page * PAGE);
 
     var html = '';
@@ -403,20 +402,26 @@
     $('tbl-rows').tBodies[0].innerHTML = html ||
       '<tr><td colspan="9" class="empty">没有匹配的记录</td></tr>';
 
-    var cname = state.contest === 'all' ? '' : ((state.contests[+state.contest] || {}).name || '');
-    setMeta('rows-meta', (state.women ? '仅女生赛 · ' : '已载入 ' + seasonLabel()) +
-      (cname ? ' · ' + cname : '') + ' · 共 ' + total.toLocaleString() + ' 条记录' +
-      (showAll ? '' : '（第 ' + state.page + ' / ' + pages + ' 页）'));
+    if (searching) {
+      setMeta('rows-meta', '搜索「' + state.q.trim() + '」· 全部赛季（含女生赛）· 共 ' +
+        total.toLocaleString() + ' 条记录' + (showAll ? '' : '（第 ' + state.page + ' / ' + pages + ' 页）'));
+    } else {
+      var cname = state.contest === 'all' ? '' : ((state.contests[+state.contest] || {}).name || '');
+      setMeta('rows-meta', (state.women ? '仅女生赛 · ' : '已载入 ' + seasonLabel()) +
+        (cname ? ' · ' + cname : '') + ' · 共 ' + total.toLocaleString() + ' 条记录' +
+        (showAll ? '' : '（第 ' + state.page + ' / ' + pages + ' 页）'));
+    }
 
-    renderIntro();
+    renderIntro(searching);
     var pager = $('pager');
     if (showAll) pager.innerHTML = '';
     else renderPager(pager, state.page, pages, function (p) { state.page = p; renderResults(); });
   }
 
-  function renderIntro() {
+  function renderIntro(searching) {
     var el = $('contest-intro');
     if (!el) return;
+    if (searching) { el.hidden = true; return; }
     if (state.women) {
       var wc = state.contests.filter(function (c) { return c.women; });
       el.innerHTML = '<b>CCPC 女生专场</b><span>' + wc.length + ' 场比赛 · ' +
@@ -460,15 +465,15 @@
     });
   }
 
-  // ---------- 渲染：搜索 ----------
+  // ---------- 渲染：搜索（成绩页内） ----------
 
   function searchIdx() {
-    var q = state.q.trim().toLowerCase();
-    if (!q) return null;
-    var terms = q.split(/\s+/);
+    var terms = state.q.trim().toLowerCase().split(/\s+/);
     var idx = [];
     for (var i = 0; i < state.rows.length; i++) {
-      var r = state.rows[i];
+      var r = state.rows[i], c = state.contests[r[0]];
+      if (!c) continue;
+      if (state.women && !c.women) continue;
       var hay = (schoolName(r) + ' ' + r[5] + ' ' + r[6]).toLowerCase();
       var ok = true;
       for (var t = 0; t < terms.length; t++) {
@@ -477,27 +482,6 @@
       if (ok) idx.push(i);
     }
     return idx;
-  }
-
-  function renderSearch() {
-    var idx = searchIdx();
-    var tbody = $('tbl-search').tBodies[0];
-    if (!idx) {
-      tbody.innerHTML = '';
-      setMeta('q-meta', '输入关键词后跨全部赛季检索（含女生赛），空格分隔多个关键词。');
-      $('q-pager').innerHTML = '';
-      return;
-    }
-    sortRowIdx(idx, state.qSort === 'time' ? 'time' : state.qSort);
-    var total = idx.length;
-    var pages = Math.max(1, Math.ceil(total / PAGE));
-    if (state.qPage > pages) state.qPage = pages;
-    var slice = idx.slice((state.qPage - 1) * PAGE, state.qPage * PAGE);
-    var html = '';
-    for (var i = 0; i < slice.length; i++) html += rowHtml(slice[i]);
-    tbody.innerHTML = html || '<tr><td colspan="9" class="empty">没有匹配的记录</td></tr>';
-    setMeta('q-meta', '搜索「' + state.q.trim() + '」· 全部赛季 · 共 ' + total.toLocaleString() + ' 条记录');
-    renderPager($('q-pager'), state.qPage, pages, function (p) { state.qPage = p; renderSearch(); });
   }
 
   // ---------- 渲染：排行榜 ----------
@@ -752,7 +736,6 @@
     });
 
     if (view === 'results') { renderResults(); return; }
-    if (view === 'search') { withAll('q-meta', '全局搜索 ', renderSearch); return; }
     if (view === 'schools') { withAll('s-meta', '学校榜 ', renderSchools); return; }
     if (view === 'people') { withAll('p-meta', '个人榜 ', renderPeople); }
   }
@@ -840,17 +823,16 @@
     });
 
     var qt;
-    on('q-q', 'input', function (e) {
+    on('f-q', 'input', function (e) {
       clearTimeout(qt);
       qt = setTimeout(function () {
         state.q = e.target.value;
-        state.qPage = 1;
-        if (!state.q.trim()) { renderSearch(); return; }
-        setMeta('q-meta', '正在检索 …');
-        ensureAll('q-meta', '搜索 ').then(function () { renderSearch(); }).catch(showError);
+        state.page = 1;
+        if (!state.q.trim()) { renderResults(); return; }
+        setMeta('rows-meta', '正在加载全部赛季以跨赛季搜索 …');
+        ensureAll('rows-meta', '搜索 ').then(function () { renderResults(); }).catch(showError);
       }, 200);
     });
-    on('q-sort', 'change', function (e) { state.qSort = e.target.value; state.qPage = 1; renderSearch(); });
 
     var st;
     on('s-q', 'input', function (e) {
@@ -873,11 +855,6 @@
       };
     }
     onBody('tbl-rows', 'click', rowClick(function (tr) {
-      if (tr.dataset.i === undefined || tr.dataset.i === '') return;
-      var r = state.rows[+tr.dataset.i];
-      if (r) openCareer(schoolName(r), r[5]);
-    }));
-    onBody('tbl-search', 'click', rowClick(function (tr) {
       if (tr.dataset.i === undefined || tr.dataset.i === '') return;
       var r = state.rows[+tr.dataset.i];
       if (r) openCareer(schoolName(r), r[5]);
