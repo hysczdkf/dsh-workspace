@@ -5,7 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ICPC / CCPC 中国队史档案</title>
 <meta name="description" content="ICPC 中国区域赛、EC-Final 与 CCPC 历年参赛队伍、成员与战绩汇总">
-<link rel="stylesheet" href="style.css?v=20261129c">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23161a22'/%3E%3Ctext x='50' y='70' font-size='56' font-weight='700' text-anchor='middle' fill='%234f8cff' font-family='Segoe UI,sans-serif'%3EI%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css?v=20261130a">
 </head>
 <body>
 <header class="top">
@@ -22,19 +25,18 @@
 </header>
 
 <nav class="tabs wrap">
-  <button class="tab active" data-tab="rows">队伍战绩</button>
-  <button class="tab" data-tab="women">女生赛</button>
-  <button class="tab" data-tab="schools">学校总览</button>
-  <button class="tab" data-tab="careers">队伍生涯</button>
-  <button class="tab" data-tab="people">选手检索</button>
+  <button class="tab active" data-cat="contests">赛事</button>
+  <button class="tab" data-cat="rank">排行榜</button>
 </nav>
 
+<div class="wrap subnav" id="subnav"></div>
+
 <main class="wrap">
-  <section id="panel-rows" class="panel active">
+  <section id="panel-results" class="panel active">
     <div class="filters">
       <label>赛季<select id="f-season"></select></label>
       <label>赛事<select id="f-contest"></select></label>
-      <label class="grow">搜索<input id="f-q" type="search" placeholder="学校 / 队名 / 队员，空格分隔多个关键词"></label>
+      <label class="chk"><input type="checkbox" id="f-women"> 仅女生赛</label>
       <label>排序<select id="f-sort">
         <option value="rank">名次</option>
         <option value="solved">过题数</option>
@@ -56,18 +58,18 @@
     <div class="pager" id="pager"></div>
   </section>
 
-  <section id="panel-women" class="panel">
+  <section id="panel-search" class="panel">
     <div class="filters">
-      <label>赛事<select id="w-contest"></select></label>
-      <label>排序<select id="w-sort">
+      <label class="grow">搜索<input id="q-q" type="search" placeholder="学校 / 队名 / 队员，空格分隔多个关键词"></label>
+      <label>排序<select id="q-sort">
+        <option value="time">时间（新→旧）</option>
         <option value="rank">名次</option>
         <option value="solved">过题数</option>
-        <option value="school">学校</option>
       </select></label>
     </div>
-    <div class="meta" id="women-meta"></div>
+    <div class="meta" id="q-meta">输入关键词后跨全部赛季检索（含女生赛）。</div>
     <div class="table-wrap">
-      <table id="tbl-women">
+      <table id="tbl-search">
         <thead><tr>
           <th class="num">名次</th><th>奖牌</th><th>日期</th><th>赛事</th><th>学校</th><th>队名</th>
           <th>队员</th><th class="num">过题</th><th class="num">罚时</th>
@@ -75,63 +77,61 @@
         <tbody></tbody>
       </table>
     </div>
-    <div class="pager" id="w-pager"></div>
+    <div class="pager" id="q-pager"></div>
   </section>
 
   <section id="panel-schools" class="panel">
     <div class="filters">
       <label class="grow">搜索<input id="s-q" type="search" placeholder="学校名称"></label>
-    </div>
-    <div class="table-wrap">
-      <table id="tbl-schools">
-        <thead><tr><th>学校</th><th class="num">出场次数</th><th class="num">队伍数</th><th class="num">最佳名次</th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-    <div class="pager" id="s-pager"></div>
-  </section>
-
-  <section id="panel-careers" class="panel">
-    <div class="filters">
-      <label class="grow">搜索<input id="c-q" type="search" placeholder="学校或队名"></label>
-      <label>排序<select id="c-sort">
+      <label>排序<select id="s-sort">
+        <option value="medal">奖牌（金→银→铜）</option>
+        <option value="last">最近参赛</option>
         <option value="appear">出场次数</option>
+        <option value="teams">队伍数</option>
         <option value="best">最佳名次</option>
-        <option value="solved">累计过题</option>
       </select></label>
     </div>
+    <div class="meta" id="s-meta"></div>
     <div class="table-wrap">
-      <table id="tbl-careers">
-        <thead><tr><th>学校</th><th>队名</th><th class="num">参赛次数</th><th class="num">最佳名次</th><th class="num">累计过题</th><th>战绩</th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-    <div class="pager" id="c-pager"></div>
-  </section>
-
-  <section id="panel-people" class="panel">
-    <div class="filters">
-      <label class="grow">选手姓名<input id="p-q" type="search" placeholder="从姓氏开始输入，例如「张三」"></label>
-    </div>
-    <div class="meta" id="p-meta">同名选手按学校区分，同一人跨年份自动合并。</div>
-    <div class="table-wrap">
-      <table id="tbl-people">
+      <table id="tbl-schools">
         <thead><tr>
-          <th>姓名</th><th>学校</th><th class="num">参赛次数</th><th class="num">最佳名次</th>
-          <th class="num">累计过题</th><th>参赛队伍</th>
+          <th>学校</th><th class="num">金</th><th class="num">银</th><th class="num">铜</th>
+          <th class="num">出场</th><th class="num">队伍</th><th class="num">最佳</th><th>最近参赛</th>
         </tr></thead>
         <tbody></tbody>
       </table>
     </div>
   </section>
 
-  <div id="loading" class="loading">正在加载数据…</div>
+  <section id="panel-people" class="panel">
+    <div class="filters">
+      <label class="grow">搜索<input id="p-q" type="search" placeholder="姓名或学校，例如「张三」「清华大学」"></label>
+      <label>排序<select id="p-sort">
+        <option value="medal">奖牌（金→银→铜）</option>
+        <option value="last">最近参赛</option>
+        <option value="appear">参赛次数</option>
+        <option value="best">最佳名次</option>
+      </select></label>
+    </div>
+    <div class="meta" id="p-meta"></div>
+    <div class="table-wrap">
+      <table id="tbl-people">
+        <thead><tr>
+          <th>姓名</th><th>学校</th><th class="num">金</th><th class="num">银</th><th class="num">铜</th>
+          <th class="num">参赛</th><th class="num">最佳</th><th>最近参赛</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div id="loading" class="loading" aria-live="polite">正在加载数据…</div>
 </main>
 
 <footer class="wrap foot">
   <p>数据来源：<a href="https://github.com/xcpcio/board-data" target="_blank" rel="noopener">xcpcio/board-data</a>（ICPC 系列赛事榜单数据）。
      名次按 ICPC 规则重算：过题数降序、罚时升序；罚时 = 首次通过分钟数 + 20 × 通过前错误次数。</p>
-  <p>部分年份、部分赛站缺少官方榜单，页面只展示可得数据。</p>
+  <p>奖牌优先取官方奖牌线，缺官方数据的赛站按正式队 10% / 20% / 30% 估算。部分年份、部分赛站缺少官方榜单，页面只展示可得数据。</p>
 </footer>
 
 <div class="modal" id="modal" hidden>
@@ -148,6 +148,6 @@
   </div>
 </div>
 
-<script src="app.js?v=20261129c"></script>
+<script src="app.js?v=20261130a"></script>
 </body>
 </html>

@@ -124,6 +124,22 @@ tbody tr:hover { background: #1a2029; cursor: pointer; }
   thead th, tbody td { padding: 8px; }
 }
 
+/* ---------- 二级导航 ---------- */
+.subnav { display: flex; gap: 6px; padding-top: 10px; }
+.subtab {
+  background: none; border: 1px solid transparent; color: var(--muted);
+  padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 13.5px;
+}
+.subtab:hover { color: var(--text); }
+.subtab.active { background: var(--panel); border-color: var(--line); color: var(--text); }
+
+/* ---------- 排行榜 ---------- */
+.muted { color: var(--muted); }
+tbody td.gold { color: var(--gold); font-weight: 600; }
+tbody td.silver { color: var(--silver); font-weight: 600; }
+tbody td.bronze { color: var(--bronze); font-weight: 600; }
+.empty { text-align: center; color: var(--muted); padding: 16px 0; }
+
 /* ---------- 移动端：表格转卡片 ---------- */
 @media (max-width: 720px) {
   .wrap { padding: 0 14px; }
