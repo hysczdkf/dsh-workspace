@@ -35,9 +35,19 @@
     });
   }
 
-  function membersCell(text) {
+  // 队员按拼音字典序展示：上游 members 的顺序随赛事而异，同一支队在不同比赛里会变
+  function memberNames(text) {
     var s = String(text == null ? '' : text).trim();
-    return s ? esc(s) : '<span class="muted">—</span>';
+    if (!s) return [];
+    return s.split(/[、,，;；\/]+/).map(function (x) { return x.trim(); }).filter(Boolean)
+      .sort(function (a, b) {
+        return a.localeCompare(b, 'zh-CN') || (a < b ? -1 : a > b ? 1 : 0);
+      });
+  }
+
+  function membersCell(text) {
+    var names = memberNames(text);
+    return names.length ? esc(names.join('、')) : '<span class="muted">—</span>';
   }
 
   function countCell(n) {
