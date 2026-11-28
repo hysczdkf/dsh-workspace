@@ -69,7 +69,12 @@ thead th {
   white-space: nowrap;
 }
 tbody td { padding: 9px 12px; border-bottom: 1px solid #1d2330; vertical-align: top; }
-tbody tr:hover { background: #1a2029; cursor: pointer; }
+tbody tr:hover { background: #1a2029; }
+#tbl-schools tbody tr, #tbl-people tbody tr, #tbl-modal tbody tr[data-team] { cursor: pointer; }
+
+/* 可点单元格：学校 / 队名 */
+.link { cursor: pointer; border-bottom: 1px dashed rgba(230, 233, 239, .28); }
+.link:hover, .link:focus-visible { color: var(--accent); border-bottom-color: var(--accent); }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rank-1 { color: var(--gold); font-weight: 700; }
 .rank-2 { color: var(--silver); font-weight: 700; }
@@ -115,7 +120,17 @@ tbody tr:hover { background: #1a2029; cursor: pointer; }
 .modal-box { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; max-width: 760px; width: 100%; max-height: 80vh; overflow: auto; position: relative; }
 .modal-box h2 { margin: 0 0 4px; font-size: 19px; }
 .modal-sub { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
-.modal-close { position: absolute; top: 10px; right: 12px; background: none; border: 0; color: var(--muted); font-size: 22px; cursor: pointer; }
+.modal-close { background: none; border: 0; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.modal-close:hover { color: var(--text); }
+.modal-bar { display: flex; align-items: center; justify-content: space-between; min-height: 24px; margin-bottom: 4px; }
+.modal-back {
+  background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 6px;
+  padding: 3px 10px; font-size: 13px; cursor: pointer;
+}
+.modal-back:hover { color: var(--text); border-color: var(--accent); }
+.modal-summary { display: flex; flex-wrap: wrap; gap: 12px 26px; margin: 12px 0 14px; }
+.modal-summary .kv b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
+.modal-summary .kv span { color: var(--muted); font-size: 12px; }
 
 @media (max-width: 640px) {
   .top h1 { font-size: 20px; }
