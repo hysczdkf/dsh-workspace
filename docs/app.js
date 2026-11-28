@@ -46,6 +46,11 @@
     });
   }
 
+  function membersCell(text) {
+    var s = String(text == null ? '' : text).trim();
+    return s ? esc(s) : '<span style="color:#8b93a3">—</span>';
+  }
+
   function getJson(url) {
     return fetch(url).then(function (r) {
       if (!r.ok) throw new Error(url + ': HTTP ' + r.status);
@@ -450,7 +455,7 @@
         '<td data-label="赛事" title="' + esc(c.name) + '">' + esc(displayName(c)) + wtag + '</td>' +
         '<td data-label="学校" class="school">' + esc(schoolName(r)) + '</td>' +
         '<td data-label="队名">' + esc(r[5]) + tag + '</td>' +
-        '<td data-label="队员" class="members">' + esc(r[6]) + '</td>' +
+        '<td data-label="队员" class="members">' + membersCell(r[6]) + '</td>' +
         '<td data-label="过题" class="num">' + r[2] + '</td>' +
         '<td data-label="罚时" class="num">' + r[3] + '</td>' +
         '</tr>';
@@ -842,7 +847,7 @@
         '<td data-label="赛事" title="' + esc(c.name) + '">' + esc(displayName(c)) + '</td>' +
         '<td data-label="学校" class="school">' + esc(schoolName(r)) + '</td>' +
         '<td data-label="队名">' + esc(r[5]) + (r[7] ? '' : '<span class="tag">非正式</span>') + '</td>' +
-        '<td data-label="队员" class="members">' + esc(r[6]) + '</td>' +
+        '<td data-label="队员" class="members">' + membersCell(r[6]) + '</td>' +
         '<td data-label="过题" class="num">' + r[2] + '</td>' +
         '<td data-label="罚时" class="num">' + r[3] + '</td>' +
         '</tr>';

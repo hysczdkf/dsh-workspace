@@ -119,6 +119,13 @@ def parse_medal(config):
 
 CAREER_SHARDS = 16
 
+MEMBERS = {}          # (学校 \0 归一队名) -> "队员1、队员2"，来自 backfill_members.py
+
+
+def norm_member_name(name):
+    """与 backfill_members.norm 一致的队名归一化。"""
+    return re.sub(r"[\s\-—–·・_]+", "", str(name or "")).lower()
+
 
 def stable_hash(text):
     """与前端保持一致的 32 位哈希，用来把队伍生涯按学校分片。"""
@@ -272,6 +279,12 @@ def main():
                     help="补充数据目录（上游没有的赛事，如 RankLand 导入的女生赛），结构与 raw 相同")
     args = ap.parse_args()
 
+    members_path = os.path.join(args.extra, "members.json") if args.extra else ""
+    if members_path and os.path.isfile(members_path):
+        with open(members_path, encoding="utf-8") as f:
+            MEMBERS.update(json.load(f))
+        print("member backfill: %d rows" % len(MEMBERS), flush=True)
+
     raw_root = args.raw
     nested = os.path.join(raw_root, "data")
     if os.path.isdir(nested):
@@ -317,7 +330,12 @@ def main():
             school = clean_school(school)
             tname = text_of(team.get("name")).strip()
             if not school or not tname:
-                continue  # 上游缺学校/队名的记录会污染统计，直接丢弃
+                continue  # 上游缺学校/队名的记录会直接丢弃，不污染统计
+            if not members:
+                # 上游多数老赛站没有 members 字段，用 RankLand 回填的映射补
+                filled = MEMBERS.get(school + "\u0000" + norm_member_name(tname))
+                if filled:
+                    members = [m for m in filled.split("、") if m]
 
             si = school_index.get(school)
             if si is None:
