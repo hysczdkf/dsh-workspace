@@ -108,6 +108,24 @@ python -m http.server 8000 --directory docs
 - 同一队伍不同年份可能改名，页面按「学校 + 队名」聚合生涯，因此改名会拆成两条记录。
 - 部分赛站缺少 run 数据，该场队伍过题数会显示为 0。
 
+### 队员数据调研（2026-11）
+
+约 34.5% 的记录没有队员姓名，逐一核过以下来源：
+
+| 来源 | 有队员名单？ | 结论 |
+|---|---|---|
+| `xcpcio/board-data`（当前 main） | ❌ 73 场的 `team.json` 没有 `members` 字段 | 缺失的根源 |
+| `xcpcio/board-data`（git 历史，2021 年原始提交） | ❌ 从来没有过 | 无法回溯 |
+| `xcpcio/board-data` 其它分支 | ❌ 只有 gh-pages / rating-data | 无 |
+| RankLand（rl.algoux.cn） | ⚠️ 一部分 | **已用于回填 44 场 / 1,825 行** |
+| PTA（pintia.cn） | ❌ 接口全在登录态 | 公开页面只有前端壳 |
+| QOJ（qoj.ac） | ❌ 直接 403 | 不可用 |
+| Codeforces Gym / UCup 镜像 | ❌ 只有队名 | 无队员 |
+| acmicpc.info | ❌ 资讯站 | 无 |
+| xcpcio 参赛手册 PDF | ❌ 只有「学校/队名/赛场/座位」 | 已验证两本，无队员列 |
+
+结论：剩余约 1.9 万行队员信息在任何公开结构化数据里都不存在。要补只能拿到**主办方裁判系统导出的队伍名单**（DOMjudge `team.tsv` 等）或 PTA 账号权限。
+
 ## 实现备注
 
 本机环境访问 `github.com`（443）不稳定、`raw.githubusercontent.com` 与 `cdn.jsdelivr.net` 被重置，因此抓取走 `api.github.com` 的 **git blobs API**（`/contents` 对超过 1MB 的文件会返回空内容，不可用）。
