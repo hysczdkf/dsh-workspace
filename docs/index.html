@@ -5,10 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ICPC / CCPC 中国队史档案</title>
 <meta name="description" content="ICPC 中国区域赛、EC-Final 与 CCPC 历年参赛队伍、成员与战绩汇总">
-<meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#0f1115">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23161a22'/%3E%3Ctext x='50' y='70' font-size='56' font-weight='700' text-anchor='middle' fill='%234f8cff' font-family='Segoe UI,sans-serif'%3EI%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=20261128d">
+<link rel="stylesheet" href="style.css?v=20261129c">
 </head>
 <body>
 <header class="top">
@@ -24,16 +21,16 @@
   </div>
 </header>
 
-<nav class="tabs wrap" role="tablist" aria-label="数据视图">
-  <button class="tab active" id="tab-rows" role="tab" aria-selected="true" aria-controls="panel-rows" data-tab="rows">队伍战绩</button>
-  <button class="tab" id="tab-women" role="tab" aria-selected="false" aria-controls="panel-women" data-tab="women">女生赛</button>
-  <button class="tab" id="tab-schools" role="tab" aria-selected="false" aria-controls="panel-schools" data-tab="schools">学校总览</button>
-  <button class="tab" id="tab-careers" role="tab" aria-selected="false" aria-controls="panel-careers" data-tab="careers">队伍生涯</button>
-  <button class="tab" id="tab-people" role="tab" aria-selected="false" aria-controls="panel-people" data-tab="people">选手检索</button>
+<nav class="tabs wrap">
+  <button class="tab active" data-tab="rows">队伍战绩</button>
+  <button class="tab" data-tab="women">女生赛</button>
+  <button class="tab" data-tab="schools">学校总览</button>
+  <button class="tab" data-tab="careers">队伍生涯</button>
+  <button class="tab" data-tab="people">选手检索</button>
 </nav>
 
 <main class="wrap">
-  <section id="panel-rows" class="panel active" role="tabpanel" aria-labelledby="tab-rows">
+  <section id="panel-rows" class="panel active">
     <div class="filters">
       <label>赛季<select id="f-season"></select></label>
       <label>赛事<select id="f-contest"></select></label>
@@ -46,19 +43,12 @@
       </select></label>
     </div>
     <div class="contest-intro" id="contest-intro" hidden></div>
-    <div class="meta" id="rows-meta" aria-live="polite"></div>
+    <div class="meta" id="rows-meta"></div>
     <div class="table-wrap">
       <table id="tbl-rows">
         <thead><tr>
-          <th scope="col" class="num sortable" data-sort="rank" tabindex="0" aria-sort="descending">名次</th>
-          <th scope="col">奖牌</th>
-          <th scope="col" class="sortable" data-sort="time" tabindex="0" aria-sort="none">日期</th>
-          <th scope="col">赛事</th>
-          <th scope="col" class="sortable" data-sort="school" tabindex="0" aria-sort="none">学校</th>
-          <th scope="col">队名</th>
-          <th scope="col">队员</th>
-          <th scope="col" class="num sortable" data-sort="solved" tabindex="0" aria-sort="none">过题</th>
-          <th scope="col" class="num">罚时</th>
+          <th class="num">名次</th><th>奖牌</th><th>日期</th><th>赛事</th><th>学校</th><th>队名</th>
+          <th>队员</th><th class="num">过题</th><th class="num">罚时</th>
         </tr></thead>
         <tbody></tbody>
       </table>
@@ -66,7 +56,7 @@
     <div class="pager" id="pager"></div>
   </section>
 
-  <section id="panel-women" class="panel" role="tabpanel" aria-labelledby="tab-women">
+  <section id="panel-women" class="panel">
     <div class="filters">
       <label>赛事<select id="w-contest"></select></label>
       <label>排序<select id="w-sort">
@@ -75,13 +65,12 @@
         <option value="school">学校</option>
       </select></label>
     </div>
-    <div class="meta" id="women-meta" aria-live="polite"></div>
+    <div class="meta" id="women-meta"></div>
     <div class="table-wrap">
       <table id="tbl-women">
         <thead><tr>
-          <th scope="col" class="num">名次</th><th scope="col">奖牌</th><th scope="col">日期</th>
-          <th scope="col">赛事</th><th scope="col">学校</th><th scope="col">队名</th>
-          <th scope="col">队员</th><th scope="col" class="num">过题</th><th scope="col" class="num">罚时</th>
+          <th class="num">名次</th><th>奖牌</th><th>日期</th><th>赛事</th><th>学校</th><th>队名</th>
+          <th>队员</th><th class="num">过题</th><th class="num">罚时</th>
         </tr></thead>
         <tbody></tbody>
       </table>
@@ -89,25 +78,20 @@
     <div class="pager" id="w-pager"></div>
   </section>
 
-  <section id="panel-schools" class="panel" role="tabpanel" aria-labelledby="tab-schools">
+  <section id="panel-schools" class="panel">
     <div class="filters">
       <label class="grow">搜索<input id="s-q" type="search" placeholder="学校名称"></label>
     </div>
     <div class="table-wrap">
       <table id="tbl-schools">
-        <thead><tr>
-          <th scope="col">学校</th>
-          <th scope="col" class="num sortable" data-sort="appear" tabindex="0" aria-sort="descending">出场次数</th>
-          <th scope="col" class="num sortable" data-sort="teams" tabindex="0" aria-sort="none">队伍数</th>
-          <th scope="col" class="num sortable" data-sort="best" tabindex="0" aria-sort="none">最佳名次</th>
-        </tr></thead>
+        <thead><tr><th>学校</th><th class="num">出场次数</th><th class="num">队伍数</th><th class="num">最佳名次</th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
     <div class="pager" id="s-pager"></div>
   </section>
 
-  <section id="panel-careers" class="panel" role="tabpanel" aria-labelledby="tab-careers">
+  <section id="panel-careers" class="panel">
     <div class="filters">
       <label class="grow">搜索<input id="c-q" type="search" placeholder="学校或队名"></label>
       <label>排序<select id="c-sort">
@@ -118,14 +102,14 @@
     </div>
     <div class="table-wrap">
       <table id="tbl-careers">
-        <thead><tr><th scope="col">学校</th><th scope="col">队名</th><th scope="col" class="num">参赛次数</th><th scope="col" class="num">最佳名次</th><th scope="col" class="num">累计过题</th><th scope="col">战绩</th></tr></thead>
+        <thead><tr><th>学校</th><th>队名</th><th class="num">参赛次数</th><th class="num">最佳名次</th><th class="num">累计过题</th><th>战绩</th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
     <div class="pager" id="c-pager"></div>
   </section>
 
-  <section id="panel-people" class="panel" role="tabpanel" aria-labelledby="tab-people">
+  <section id="panel-people" class="panel">
     <div class="filters">
       <label class="grow">选手姓名<input id="p-q" type="search" placeholder="从姓氏开始输入，例如「张三」"></label>
     </div>
@@ -133,15 +117,15 @@
     <div class="table-wrap">
       <table id="tbl-people">
         <thead><tr>
-          <th scope="col">姓名</th><th scope="col">学校</th><th scope="col" class="num">参赛次数</th>
-          <th scope="col" class="num">最佳名次</th><th scope="col" class="num">累计过题</th><th scope="col">参赛队伍</th>
+          <th>姓名</th><th>学校</th><th class="num">参赛次数</th><th class="num">最佳名次</th>
+          <th class="num">累计过题</th><th>参赛队伍</th>
         </tr></thead>
         <tbody></tbody>
       </table>
     </div>
   </section>
 
-  <div id="loading" class="loading" aria-live="polite">正在加载数据…</div>
+  <div id="loading" class="loading">正在加载数据…</div>
 </main>
 
 <footer class="wrap foot">
@@ -150,20 +134,20 @@
   <p>部分年份、部分赛站缺少官方榜单，页面只展示可得数据。</p>
 </footer>
 
-<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
+<div class="modal" id="modal" hidden>
   <div class="modal-box">
-    <button class="modal-close" id="modal-close" aria-label="关闭">×</button>
+    <button class="modal-close" id="modal-close">×</button>
     <h2 id="modal-title"></h2>
     <p class="modal-sub" id="modal-sub"></p>
     <div class="table-wrap">
       <table id="tbl-modal">
-        <thead id="modal-head"><tr><th scope="col">赛季</th><th scope="col">赛事</th><th scope="col" class="num">名次</th><th scope="col" class="num">过题</th><th scope="col" class="num">罚时</th></tr></thead>
+        <thead id="modal-head"><tr><th>赛季</th><th>赛事</th><th class="num">名次</th><th class="num">过题</th><th class="num">罚时</th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
   </div>
 </div>
 
-<script src="app.js?v=20261128d"></script>
+<script src="app.js?v=20261129c"></script>
 </body>
 </html>
