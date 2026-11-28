@@ -279,27 +279,40 @@
     return d.getUTCFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
   }
 
-  // 奖牌取自上游 config.medal（official 分组的累计名次），只有正式队才有
-  function medalOf(c, row) {
-    var m = c && c.medal;
-    if (!m || !m[0] || row[7] !== 1) return '';
-    if (row[1] <= m[0]) return 'gold';
-    if (m[1] && row[1] <= m[1]) return 'silver';
-    if (m[2] && row[1] <= m[2]) return 'bronze';
-    return '';
+  // 奖牌优先取上游 config.medal（official 分组的累计名次）；
+  // 早期赛站没有该字段，退化为按正式队 10% / 20% / 30% 估算（界面会标虚线）
+  function medalInfo(c, row) {
+    if (!c || row[7] !== 1) return null;
+    var m = c.medal;
+    if (m && m[0]) {
+      if (row[1] <= m[0]) return { type: 'gold', est: false };
+      if (m[1] && row[1] <= m[1]) return { type: 'silver', est: false };
+      if (m[2] && row[1] <= m[2]) return { type: 'bronze', est: false };
+      return null;
+    }
+    var n = c.official;
+    if (!n || n < 20) return null;
+    if (row[1] <= Math.ceil(n * 0.10)) return { type: 'gold', est: true };
+    if (row[1] <= Math.ceil(n * 0.20)) return { type: 'silver', est: true };
+    if (row[1] <= Math.ceil(n * 0.30)) return { type: 'bronze', est: true };
+    return null;
   }
 
   function medalCell(c, row) {
-    var m = medalOf(c, row);
-    if (!m) return '';
-    var label = { gold: '金', silver: '银', bronze: '铜' }[m];
-    return '<span class="medal medal-' + m + '">' + label + '</span>';
+    var info = medalInfo(c, row);
+    if (!info) return '';
+    var label = { gold: '金', silver: '银', bronze: '铜' }[info.type];
+    var tip = info.est ? '估算：按正式队 10%/20%/30%' : '官方奖牌线';
+    return '<span class="medal medal-' + info.type + (info.est ? ' medal-est' : '') +
+      '" title="' + tip + '">' + label + '</span>';
   }
 
   function medalNote(c) {
-    if (!c || !c.medal || !c.medal[0]) return '';
-    var m = c.medal;
-    return '奖牌 金' + m[0] + ' / 银' + (m[1] || '—') + ' / 铜' + (m[2] || '—');
+    if (!c) return '';
+    if (c.medal && c.medal[0]) {
+      return '奖牌 金' + c.medal[0] + ' / 银' + (c.medal[1] || '—') + ' / 铜' + (c.medal[2] || '—');
+    }
+    return c.official >= 20 ? '奖牌按正式队 10%/20%/30% 估算' : '';
   }
 
   // 赛事下拉：先分 ICPC / CCPC，组内按比赛时间倒序（最近的在最上面）

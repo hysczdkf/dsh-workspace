@@ -88,6 +88,12 @@ tbody tr:hover { background: #1a2029; cursor: pointer; }
 .medal-silver { background: #c8d0dc; color: #22262e; }
 .medal-bronze { background: #c98a5b; color: #2a1607; }
 
+/* 估算的奖牌：虚线描边、无底色，和官方数据区分开 */
+.medal-est { background: transparent; border: 1px dashed currentColor; }
+.medal-gold.medal-est { color: #f0c05a; }
+.medal-silver.medal-est { color: #c8d0dc; }
+.medal-bronze.medal-est { color: #c98a5b; }
+
 .filters .chk { flex-direction: row; align-items: center; gap: 6px; color: var(--text); font-size: 13px; padding-bottom: 8px; }
 .filters .chk input { width: auto; }
 
