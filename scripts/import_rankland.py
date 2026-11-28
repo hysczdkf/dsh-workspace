@@ -22,8 +22,12 @@ ROOT = os.path.dirname(HERE)
 
 # 需要补的赛事：RankLand uniqueKey -> (赛季目录, 场次目录)
 TARGETS = {
+    # 女生专场：上游只有 7th/8th/9th/12th，缺 10th、11th
     "ccpc2024ladies": ("10th", "girl"),
     "ccpc2025ladies": ("11th", "girl"),
+    # CCPC 总决赛：上游缺 10th、11th
+    "ccpc2024final": ("10th", "final"),
+    "ccpc2025final": ("11th", "final"),
 }
 
 NON_PENALTY = {"CE", "?", "", None}
@@ -227,18 +231,18 @@ def convert(srk, out_dir):
         for idx, status in enumerate(row.get("statuses") or []):
             if idx >= len(aliases):
                 break
-            for sol in status.get("solutions") or []:
-                result = sol.get("result")
-                if result in NON_PENALTY:
-                    continue                      # CE / 待定 不产生罚时
-                t = sol.get("time")
-                seconds = int(t[0]) if isinstance(t, list) and t else 0
-                runs.append({
-                    "team_id": tid,
-                    "problem_id": aliases[idx],
-                    "status": "ACCEPTED" if result in ("AC", "FB") else result,
-                    "timestamp": seconds,
-                })
+            result = status.get("result")
+            if result not in ("AC", "FB"):
+                continue                          # 未通过的题不计罚时
+            tries = int(status.get("tries") or 1)
+            t = status.get("time")
+            seconds = int(t[0]) if isinstance(t, list) and t else 0
+            # solutions 明细可能被截断，用 tries 还原「通过前的错误次数」
+            for _ in range(max(0, tries - 1)):
+                runs.append({"team_id": tid, "problem_id": aliases[idx],
+                             "status": "WA", "timestamp": 0})
+            runs.append({"team_id": tid, "problem_id": aliases[idx],
+                         "status": "ACCEPTED", "timestamp": seconds})
 
     config["medal"] = medal_of(srk, sum(1 for t in teams if t["group"] == ["official"]))
 

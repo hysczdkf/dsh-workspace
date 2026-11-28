@@ -257,9 +257,9 @@ def scan_tree(root, pending, min_teams):
 
             if not parsed:
                 continue
-            year = season_year(group, season, parsed)
+            # 年份在收集完全部数据源后按「组+赛季目录」统一计算，见 main()
             for entry in parsed:
-                pending.append({"group": group, "season": season, "year": year, "entry": entry})
+                pending.append({"group": group, "season": season, "entry": entry})
 
 def main():
     ap = argparse.ArgumentParser()
@@ -347,6 +347,15 @@ def main():
         seen_roots.add(key)
         scan_tree(root, pending, args.min_teams)
 
+    # 同一「组+赛季目录」可能横跨 raw 与 extra 两个数据源（例如 10th 的总决赛
+    # 只在 RankLand 有），年份必须合并后统一计算，否则会被拆进下一个赛季。
+    by_season = defaultdict(list)
+    for item in pending:
+        by_season[(item["group"], item["season"])].append(item)
+    for (group, season), items in by_season.items():
+        year = season_year(group, season, [i["entry"] for i in items])
+        for item in items:
+            item["year"] = year
 
     # --- 去重：上游把同一场比赛复制到多个目录，且常有「子集版」---
     # 用队伍集合的重合度判定（同一事件有 90% 以上重合即视为重复），
