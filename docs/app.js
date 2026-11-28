@@ -20,7 +20,7 @@
   };
 
   var SUBNAV = {
-    contests: [['results', '成绩']],
+    contests: [],
     rank: [['schools', '学校'], ['people', '个人']]
   };
 
@@ -702,7 +702,15 @@
   function renderSubnav() {
     var box = $('subnav');
     if (!box) return;
-    box.innerHTML = SUBNAV[state.cat].map(function (v) {
+    var items = SUBNAV[state.cat] || [];
+    if (!items.length) {
+      // 「赛事」下没有子页：成绩与搜索直接呈现在该分类里，不占一行导航
+      box.innerHTML = '';
+      box.style.display = 'none';
+      return;
+    }
+    box.style.display = '';
+    box.innerHTML = items.map(function (v) {
       return '<button class="subtab' + (v[0] === state.view ? ' active' : '') +
         '" data-view="' + v[0] + '">' + v[1] + '</button>';
     }).join('');
@@ -718,7 +726,7 @@
       b.classList.toggle('active', b.getAttribute('data-cat') === cat);
     });
     renderSubnav();
-    setView(SUBNAV[cat][0][0]);
+    setView(SUBNAV[cat].length ? SUBNAV[cat][0][0] : 'results');
   }
 
   function withAll(metaId, label, render) {

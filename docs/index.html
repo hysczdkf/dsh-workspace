@@ -1,32 +1,32 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ICPC / CCPC 涓浗闃熷彶妗ｆ</title>
-<meta name="description" content="ICPC 涓浗鍖哄煙璧涖€丒C-Final 涓?CCPC 鍘嗗勾鍙傝禌闃熶紞銆佹垚鍛樹笌鎴樼哗姹囨€?>
+<title>ICPC / CCPC 中国队史档案</title>
+<meta name="description" content="ICPC 中国区域赛、EC-Final 与 CCPC 历年参赛队伍、成员与战绩汇总">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0f1115">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23161a22'/%3E%3Ctext x='50' y='70' font-size='56' font-weight='700' text-anchor='middle' fill='%234f8cff' font-family='Segoe UI,sans-serif'%3EI%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=20261130b">
+<link rel="stylesheet" href="style.css?v=20261130c">
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <h1>ICPC / CCPC <span>涓浗闃熷彶妗ｆ</span></h1>
-    <p class="sub">鍘嗗勾涓浗鍖哄煙璧涖€丒C-Final銆丆CPC 鐨勫弬璧涢槦浼?路 瀛︽牎 路 鎴愬憳 路 杩囬涓庣綒鏃?/p>
+    <h1>ICPC / CCPC <span>中国队史档案</span></h1>
+    <p class="sub">历年中国区域赛、EC-Final、CCPC 的参赛队伍 · 学校 · 成员 · 过题与罚时</p>
     <div class="stats" id="stats">
-      <div class="stat"><b id="st-contests">鈥?/b><span>鍦烘瘮璧?/span></div>
-      <div class="stat"><b id="st-rows">鈥?/b><span>鏉″弬璧涜褰?/span></div>
-      <div class="stat"><b id="st-schools">鈥?/b><span>鎵€瀛︽牎</span></div>
-      <div class="stat"><b id="st-teams">鈥?/b><span>鏀槦浼?/span></div>
+      <div class="stat"><b id="st-contests">—</b><span>场比赛</span></div>
+      <div class="stat"><b id="st-rows">—</b><span>条参赛记录</span></div>
+      <div class="stat"><b id="st-schools">—</b><span>所学校</span></div>
+      <div class="stat"><b id="st-teams">—</b><span>支队伍</span></div>
     </div>
   </div>
 </header>
 
 <nav class="tabs wrap">
-  <button class="tab active" data-cat="contests">璧涗簨</button>
-  <button class="tab" data-cat="rank">鎺掕姒?/button>
+  <button class="tab active" data-cat="contests">赛事</button>
+  <button class="tab" data-cat="rank">排行榜</button>
 </nav>
 
 <div class="wrap subnav" id="subnav"></div>
@@ -34,15 +34,15 @@
 <main class="wrap">
   <section id="panel-results" class="panel active">
     <div class="filters">
-      <label>璧涘<select id="f-season"></select></label>
-      <label>璧涗簨<select id="f-contest"></select></label>
-      <label class="chk"><input type="checkbox" id="f-women"> 浠呭コ鐢熻禌</label>
-      <label class="grow">鎼滅储<input id="f-q" type="search" placeholder="瀛︽牎 / 闃熷悕 / 闃熷憳锛岀┖鏍煎垎闅斿涓叧閿瘝"></label>
-      <label>鎺掑簭<select id="f-sort">
-        <option value="rank">鍚嶆</option>
-        <option value="solved">杩囬鏁?/option>
-        <option value="school">瀛︽牎</option>
-        <option value="time">鏃堕棿锛堟柊鈫掓棫锛?/option>
+      <label>赛季<select id="f-season"></select></label>
+      <label>赛事<select id="f-contest"></select></label>
+      <label class="chk"><input type="checkbox" id="f-women"> 仅女生赛</label>
+      <label class="grow">搜索<input id="f-q" type="search" placeholder="学校 / 队名 / 队员，空格分隔多个关键词"></label>
+      <label>排序<select id="f-sort">
+        <option value="rank">名次</option>
+        <option value="solved">过题数</option>
+        <option value="school">学校</option>
+        <option value="time">时间（新→旧）</option>
       </select></label>
     </div>
     <div class="contest-intro" id="contest-intro" hidden></div>
@@ -50,8 +50,8 @@
     <div class="table-wrap">
       <table id="tbl-rows">
         <thead><tr>
-          <th class="num">鍚嶆</th><th>濂栫墝</th><th>鏃ユ湡</th><th>璧涗簨</th><th>瀛︽牎</th><th>闃熷悕</th>
-          <th>闃熷憳</th><th class="num">杩囬</th><th class="num">缃氭椂</th>
+          <th class="num">名次</th><th>奖牌</th><th>日期</th><th>赛事</th><th>学校</th><th>队名</th>
+          <th>队员</th><th class="num">过题</th><th class="num">罚时</th>
         </tr></thead>
         <tbody></tbody>
       </table>
@@ -61,21 +61,21 @@
 
   <section id="panel-schools" class="panel">
     <div class="filters">
-      <label class="grow">鎼滅储<input id="s-q" type="search" placeholder="瀛︽牎鍚嶇О"></label>
-      <label>鎺掑簭<select id="s-sort">
-        <option value="medal">濂栫墝锛堥噾鈫掗摱鈫掗摐锛?/option>
-        <option value="last">鏈€杩戝弬璧?/option>
-        <option value="appear">鍑哄満娆℃暟</option>
-        <option value="teams">闃熶紞鏁?/option>
-        <option value="best">鏈€浣冲悕娆?/option>
+      <label class="grow">搜索<input id="s-q" type="search" placeholder="学校名称"></label>
+      <label>排序<select id="s-sort">
+        <option value="medal">奖牌（金→银→铜）</option>
+        <option value="last">最近参赛</option>
+        <option value="appear">出场次数</option>
+        <option value="teams">队伍数</option>
+        <option value="best">最佳名次</option>
       </select></label>
     </div>
     <div class="meta" id="s-meta"></div>
     <div class="table-wrap">
       <table id="tbl-schools">
         <thead><tr>
-          <th>瀛︽牎</th><th class="num">閲?/th><th class="num">閾?/th><th class="num">閾?/th>
-          <th class="num">鍑哄満</th><th class="num">闃熶紞</th><th class="num">鏈€浣?/th><th>鏈€杩戝弬璧?/th>
+          <th>学校</th><th class="num">金</th><th class="num">银</th><th class="num">铜</th>
+          <th class="num">出场</th><th class="num">队伍</th><th class="num">最佳</th><th>最近参赛</th>
         </tr></thead>
         <tbody></tbody>
       </table>
@@ -84,48 +84,49 @@
 
   <section id="panel-people" class="panel">
     <div class="filters">
-      <label class="grow">鎼滅储<input id="p-q" type="search" placeholder="濮撳悕鎴栧鏍★紝渚嬪銆屽紶涓夈€嶃€屾竻鍗庡ぇ瀛︺€?></label>
-      <label>鎺掑簭<select id="p-sort">
-        <option value="medal">濂栫墝锛堥噾鈫掗摱鈫掗摐锛?/option>
-        <option value="last">鏈€杩戝弬璧?/option>
-        <option value="appear">鍙傝禌娆℃暟</option>
-        <option value="best">鏈€浣冲悕娆?/option>
+      <label class="grow">搜索<input id="p-q" type="search" placeholder="姓名或学校，例如「张三」「清华大学」"></label>
+      <label>排序<select id="p-sort">
+        <option value="medal">奖牌（金→银→铜）</option>
+        <option value="last">最近参赛</option>
+        <option value="appear">参赛次数</option>
+        <option value="best">最佳名次</option>
       </select></label>
     </div>
     <div class="meta" id="p-meta"></div>
     <div class="table-wrap">
       <table id="tbl-people">
         <thead><tr>
-          <th>濮撳悕</th><th>瀛︽牎</th><th class="num">閲?/th><th class="num">閾?/th><th class="num">閾?/th>
-          <th class="num">鍙傝禌</th><th class="num">鏈€浣?/th><th>鏈€杩戝弬璧?/th>
+          <th>姓名</th><th>学校</th><th class="num">金</th><th class="num">银</th><th class="num">铜</th>
+          <th class="num">参赛</th><th class="num">最佳</th><th>最近参赛</th>
         </tr></thead>
         <tbody></tbody>
       </table>
     </div>
   </section>
 
-  <div id="loading" class="loading" aria-live="polite">姝ｅ湪鍔犺浇鏁版嵁鈥?/div>
+  <div id="loading" class="loading" aria-live="polite">正在加载数据…</div>
 </main>
 
 <footer class="wrap foot">
-  <p>鏁版嵁鏉ユ簮锛?a href="https://github.com/xcpcio/board-data" target="_blank" rel="noopener">xcpcio/board-data</a>锛圛CPC 绯诲垪璧涗簨姒滃崟鏁版嵁锛夈€?     鍚嶆鎸?ICPC 瑙勫垯閲嶇畻锛氳繃棰樻暟闄嶅簭銆佺綒鏃跺崌搴忥紱缃氭椂 = 棣栨閫氳繃鍒嗛挓鏁?+ 20 脳 閫氳繃鍓嶉敊璇鏁般€?/p>
-  <p>濂栫墝浼樺厛鍙栧畼鏂瑰鐗岀嚎锛岀己瀹樻柟鏁版嵁鐨勮禌绔欐寜姝ｅ紡闃?10% / 20% / 30% 浼扮畻銆傞儴鍒嗗勾浠姐€侀儴鍒嗚禌绔欑己灏戝畼鏂规鍗曪紝椤甸潰鍙睍绀哄彲寰楁暟鎹€?/p>
+  <p>数据来源：<a href="https://github.com/xcpcio/board-data" target="_blank" rel="noopener">xcpcio/board-data</a>（ICPC 系列赛事榜单数据）。
+     名次按 ICPC 规则重算：过题数降序、罚时升序；罚时 = 首次通过分钟数 + 20 × 通过前错误次数。</p>
+  <p>奖牌优先取官方奖牌线，缺官方数据的赛站按正式队 10% / 20% / 30% 估算。部分年份、部分赛站缺少官方榜单，页面只展示可得数据。</p>
 </footer>
 
 <div class="modal" id="modal" hidden>
   <div class="modal-box">
-    <button class="modal-close" id="modal-close">脳</button>
+    <button class="modal-close" id="modal-close">×</button>
     <h2 id="modal-title"></h2>
     <p class="modal-sub" id="modal-sub"></p>
     <div class="table-wrap">
       <table id="tbl-modal">
-        <thead id="modal-head"><tr><th>璧涘</th><th>璧涗簨</th><th class="num">鍚嶆</th><th class="num">杩囬</th><th class="num">缃氭椂</th></tr></thead>
+        <thead id="modal-head"><tr><th>赛季</th><th>赛事</th><th class="num">名次</th><th class="num">过题</th><th class="num">罚时</th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
   </div>
 </div>
 
-<script src="app.js?v=20261130b"></script>
+<script src="app.js?v=20261130c"></script>
 </body>
 </html>
