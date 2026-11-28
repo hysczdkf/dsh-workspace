@@ -525,13 +525,35 @@
     return careerMap.get(school + '\u0000' + team) || null;
   }
 
+  // 限制并发的批量加载（浏览器同源并发也有限制，15+ 个请求一次性发出容易失败）
+  function loadPool(items, worker, limit) {
+    return new Promise(function (resolve, reject) {
+      if (!items.length) { resolve(); return; }
+      var next = 0, active = 0, done = 0;
+      function pump() {
+        while (active < limit && next < items.length) {
+          (function (item) {
+            active++;
+            Promise.resolve().then(function () { return worker(item); }).then(function () {
+              active--;
+              done++;
+              if (done === items.length) { resolve(); return; }
+              pump();
+            }).catch(reject);
+          })(items[next++]);
+        }
+      }
+      pump();
+    });
+  }
+
   function ensureCareers() {
     if (careerList) return Promise.resolve();
     $('tbl-careers').tBodies[0].innerHTML =
       '<tr><td colspan="6" style="text-align:center;color:#8b93a3">正在加载队伍生涯数据…</td></tr>';
-    var jobs = [];
-    for (var i = 0; i < CAREER_SHARDS; i++) jobs.push(ensureCareerShard(i));
-    return Promise.all(jobs).then(function () {
+    var ids = [];
+    for (var i = 0; i < CAREER_SHARDS; i++) ids.push(i);
+    return loadPool(ids, ensureCareerShard, 6).then(function () {
       careerList = [];
       for (var i = 0; i < CAREER_SHARDS; i++) {
         var part = careerShards[i] || [];
